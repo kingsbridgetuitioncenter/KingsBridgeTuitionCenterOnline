@@ -1343,10 +1343,9 @@ export function PortalView({
 
   const firstJoinableSession = useMemo(() => {
     if (isRestrictedTutor) return visibleSessions[0] || null;
-    if (isStaff) return sessions[0] || PREVIEW_SESSION;
+    if (isStaff) return sessions[0] || null;
     if (isLearnerDisabled) return null;
-    const pool = sessions.length > 0 ? sessions : [PREVIEW_SESSION];
-    return pool.find((sess) => canLearnerAttendSession(sess, students, isStaff)) || null;
+    return sessions.find((sess) => canLearnerAttendSession(sess, students, isStaff)) || null;
   }, [isRestrictedTutor, isStaff, isLearnerDisabled, visibleSessions, sessions, students]);
 
   const generateTutorTempPassword = () => {
@@ -1959,7 +1958,7 @@ export function PortalView({
                           ? 'No subjects assigned yet — ask Mr. Lovewell Moonze or Levas Kamwajo to assign your subjects.'
                           : isRestrictedTutor
                             ? 'No classes scheduled for your assigned subjects yet.'
-                            : 'No sessions scheduled yet. Launch the instant classroom room to test it live.'}
+                            : 'No live or scheduled classes yet.'}
                       </span>
                       {firstJoinableSession ? (
                         <button
@@ -1972,10 +1971,10 @@ export function PortalView({
                       ) : !isStaff ? (
                         <button
                           type="button"
-                          onClick={() => openPayForSubject(PREVIEW_SESSION.subject)}
+                          onClick={() => setActiveTab('fees')}
                           className="text-xs font-semibold text-[#9C7125] underline whitespace-nowrap shrink-0 cursor-pointer"
                         >
-                          Pay K100
+                          Fees &amp; MoMo
                         </button>
                       ) : null}
                     </div>
@@ -2327,13 +2326,17 @@ export function PortalView({
               })()}
 
               <div className="grid md:grid-cols-2 gap-4">
-                {isRestrictedTutor && visibleSessions.length === 0 ? (
+                {visibleSessions.length === 0 ? (
                   <div className="md:col-span-2 bg-white border border-[#E2E5DE] rounded-lg p-6 text-sm text-[#52605A]">
-                    {myAssignedSubjects.length === 0
+                    {isRestrictedTutor && myAssignedSubjects.length === 0
                       ? 'No subjects are assigned to your tutor account yet. Contact Mr. Lovewell Moonze or Levas Kamwajo to assign your subjects.'
-                      : 'No live or scheduled classes for your assigned subjects yet.'}
+                      : isRestrictedTutor
+                        ? 'No live or scheduled classes for your assigned subjects yet.'
+                        : isStaff
+                          ? 'No live or scheduled classes yet. Use Start Live Class Now above to begin a lesson.'
+                          : 'No live or scheduled classes yet. Check back when your tutor starts a class.'}
                   </div>
-                ) : [...(visibleSessions.length > 0 ? visibleSessions : [PREVIEW_SESSION])]
+                ) : [...visibleSessions]
                   .sort((a, b) => {
                     const rank = (status: string) =>
                       status === 'Live' ? 0 : status === 'Scheduled' ? 1 : status === 'Completed' ? 2 : 3;

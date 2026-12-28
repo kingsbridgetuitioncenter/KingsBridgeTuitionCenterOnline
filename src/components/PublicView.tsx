@@ -529,7 +529,7 @@ export function PublicView({
                   onClick={onOpenDemoClassroom}
                   className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] transition-colors cursor-pointer"
                 >
-                  Open Live Classroom Demo
+                  Open Live Classroom
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
