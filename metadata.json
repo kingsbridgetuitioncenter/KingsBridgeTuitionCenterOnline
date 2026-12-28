@@ -1,0 +1,6 @@
+{
+  "name": "KingsBridge Tuition Center",
+  "description": "Tuition center website, student & parent portal, staff management dashboard, and live online classroom with collaborative whiteboard and real-time chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
