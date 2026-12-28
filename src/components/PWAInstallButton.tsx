@@ -84,7 +84,7 @@ interface PWAInstallButtonProps {
   label?: string;
 }
 
-export const LIVE_APP_URL = 'https://kingsbridge-tuition-center.github.io/KingsBridge-Tuition-Center/';
+export const LIVE_APP_URL = 'https://kingsbridgetuitioncenter.github.io/KingsBridgeTuitionCenterOnline/';
 
 export function PWAInstallButton({
   compact = false,
