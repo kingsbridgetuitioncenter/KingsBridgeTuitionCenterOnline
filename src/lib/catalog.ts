@@ -158,14 +158,14 @@ export const PREVIEW_SESSION: ClassSession = {
   courseTitle: 'ECZ Mathematics (4024) — SC & GCE',
   subject: 'Mathematics',
   tutorName: 'Mathematics Department Tutor',
-  dateLabel: 'Live Demo Room',
+  dateLabel: 'Demo Room',
   startTime: '16:30',
   endTime: '18:00',
   mode: 'Online Live',
   roomId: 'kb-monze-maths-4024',
   meetingProvider: 'Jitsi Built-In',
   meetingUrl: '',
-  status: 'Live',
+  status: 'Scheduled',
   visibility: 'enrolled',
 };
 

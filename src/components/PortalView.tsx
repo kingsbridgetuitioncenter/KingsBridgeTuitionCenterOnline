@@ -1026,6 +1026,7 @@ export function PortalView({
             (s) =>
               s.status === 'Live' &&
               !s.id.startsWith('instant-') &&
+              s.id !== PREVIEW_SESSION.id &&
               s.id !== 'preview-session' &&
               s.subject.toLowerCase() === chosenSubject.toLowerCase() &&
               s.tutorName.trim().toLowerCase() === myTutorName,
@@ -2288,7 +2289,7 @@ export function PortalView({
 
               {isStaff && (() => {
                 const activeLiveIds = visibleSessions
-                  .filter((s) => s.status === 'Live' && !s.id.startsWith('instant-') && s.id !== 'preview-session')
+                  .filter((s) => s.status === 'Live' && !s.id.startsWith('instant-') && s.id !== PREVIEW_SESSION.id && s.id !== 'preview-session')
                   .map((s) => s.id);
                 if (activeLiveIds.length === 0) return null;
                 return (
@@ -2343,7 +2344,8 @@ export function PortalView({
                   const assignedToTutor = isTutorAssignedToSession(sess, myAssignedSubjects, isAdmin);
                   const displayDateLabel =
                     sess.status !== 'Live' && sess.dateLabel === 'Live Now' ? 'Ended' : sess.dateLabel;
-                  const isRealSession = !sess.id.startsWith('instant-') && sess.id !== 'preview-session';
+                  const isRealSession =
+                    !sess.id.startsWith('instant-') && sess.id !== PREVIEW_SESSION.id && sess.id !== 'preview-session';
                   return (
                     <div
                       key={sess.id}

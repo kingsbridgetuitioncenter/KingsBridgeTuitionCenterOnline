@@ -1315,7 +1315,7 @@ export async function seedSampleCenterData(): Promise<void> {
     roomId: 'kb-monze-maths-4024',
     meetingProvider: 'Jitsi Built-In',
     meetingUrl: '',
-    status: 'Live',
+    status: 'Scheduled',
     visibility: 'enrolled',
     createdByUid: uid,
     createdAt: serverTimestamp(),
