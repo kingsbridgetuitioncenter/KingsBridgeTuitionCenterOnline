@@ -89,11 +89,21 @@ function getConfiguredTurnServers(): RTCIceServer[] {
   const credential = getEnvString('VITE_TURN_CREDENTIAL');
   const servers: RTCIceServer[] = [];
 
-  for (const url of urls) {
+  for (const rawUrl of urls) {
+    const url = rawUrl.trim();
+    if (!url) continue;
     if (url.startsWith('stun:') || url.startsWith('stuns:')) {
       servers.push({urls: url});
-    } else if ((url.startsWith('turn:') || url.startsWith('turns:')) && username && credential) {
-      servers.push({urls: url, username, credential});
+    } else if (url.startsWith('turn:') || url.startsWith('turns:')) {
+      if (username && credential) {
+        servers.push({urls: url, username, credential});
+      }
+    } else if (username && credential) {
+      // If user pasted a bare host:port (e.g. free.expressturn.com:3478), configure both UDP and TCP
+      servers.push({urls: `turn:${url}`, username, credential});
+      if (!url.includes('transport=')) {
+        servers.push({urls: `turn:${url}?transport=tcp`, username, credential});
+      }
     }
   }
   return servers;
