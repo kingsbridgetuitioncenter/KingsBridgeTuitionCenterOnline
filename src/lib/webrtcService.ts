@@ -35,39 +35,144 @@ export interface WebRtcSignalDoc {
   createdAt: number;
 }
 
-// Public STUN + Open Relay TURN servers so WebRTC works across mobile CGNAT/Symmetric NAT
-// (MTN, Airtel, Zamtel, school/office Wi-Fi). For guaranteed high-volume uptime, swap these
-// credentials with a dedicated Metered or Cloudflare TURN account.
-export const ICE_SERVERS: RTCConfiguration = {
-  iceCandidatePoolSize: 2,
-  iceTransportPolicy: 'all',
-  iceServers: [
-    {urls: 'stun:stun.l.google.com:19302'},
-    {urls: 'stun:stun1.l.google.com:19302'},
-    {urls: 'stun:stun.cloudflare.com:3478'},
-    {urls: 'stun:openrelay.metered.ca:80'},
-    {
-      urls: 'turn:openrelay.metered.ca:80',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
-    {
-      urls: 'turn:openrelay.metered.ca:443',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
-    {
-      urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
-    {
-      urls: 'turns:openrelay.metered.ca:443?transport=tcp',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
-  ],
-};
+export type IceCandidateType = 'relay' | 'srflx' | 'prflx' | 'host' | 'unknown';
+
+const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
+  {urls: 'stun:stun.l.google.com:19302'},
+  {urls: 'stun:stun1.l.google.com:19302'},
+  {urls: 'stun:stun.cloudflare.com:3478'},
+];
+
+// Temporary shared public OpenRelay fallback used ONLY when dedicated VITE_TURN_* env vars
+// are not configured. Public OpenRelay servers are rate-limited and often congested/blocked
+// on mobile carrier CGNAT networks (MTN, Airtel, Zamtel). Configure dedicated TURN credentials
+// (e.g. Metered.ca or Cloudflare TURN) via VITE_TURN_URLS, VITE_TURN_USERNAME, VITE_TURN_CREDENTIAL.
+const FALLBACK_PUBLIC_TURN_SERVERS: RTCIceServer[] = [
+  {urls: 'stun:openrelay.metered.ca:80'},
+  {
+    urls: 'turn:openrelay.metered.ca:80',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+  {
+    urls: 'turn:openrelay.metered.ca:443',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+  {
+    urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+  {
+    urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+];
+
+function getEnvString(key: 'VITE_TURN_URLS' | 'VITE_TURN_USERNAME' | 'VITE_TURN_CREDENTIAL'): string {
+  const raw = import.meta.env[key];
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+function getConfiguredTurnServers(): RTCIceServer[] {
+  const rawUrls = getEnvString('VITE_TURN_URLS');
+  if (!rawUrls) return [];
+  const urls = rawUrls
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+  if (urls.length === 0) return [];
+
+  const username = getEnvString('VITE_TURN_USERNAME');
+  const credential = getEnvString('VITE_TURN_CREDENTIAL');
+  const servers: RTCIceServer[] = [];
+
+  for (const url of urls) {
+    if (url.startsWith('stun:') || url.startsWith('stuns:')) {
+      servers.push({urls: url});
+    } else if ((url.startsWith('turn:') || url.startsWith('turns:')) && username && credential) {
+      servers.push({urls: url, username, credential});
+    }
+  }
+  return servers;
+}
+
+export function hasCustomTurnConfig(): boolean {
+  return getConfiguredTurnServers().some((server) => {
+    const u = Array.isArray(server.urls) ? server.urls[0] || '' : server.urls;
+    return u.startsWith('turn:') || u.startsWith('turns:');
+  });
+}
+
+export function getRtcConfiguration(relayOnly = false): RTCConfiguration {
+  const customTurn = getConfiguredTurnServers();
+  const iceServers: RTCIceServer[] = [
+    ...(relayOnly ? [] : DEFAULT_STUN_SERVERS),
+    ...(customTurn.length > 0 ? customTurn : FALLBACK_PUBLIC_TURN_SERVERS),
+  ];
+
+  // If relayOnly was requested and a custom config only had STUN URLs (unlikely), keep fallback TURN.
+  const hasTurn = iceServers.some((server) => {
+    const u = Array.isArray(server.urls) ? server.urls[0] || '' : server.urls;
+    return u.startsWith('turn:') || u.startsWith('turns:');
+  });
+  if (!hasTurn) {
+    iceServers.push(...FALLBACK_PUBLIC_TURN_SERVERS);
+  }
+
+  return {
+    iceCandidatePoolSize: 4,
+    iceTransportPolicy: relayOnly ? 'relay' : 'all',
+    iceServers,
+  };
+}
+
+export const ICE_SERVERS: RTCConfiguration = getRtcConfiguration(false);
+
+export async function getSelectedIceCandidateType(pc: RTCPeerConnection): Promise<IceCandidateType> {
+  try {
+    const stats = await pc.getStats();
+    type PairReport = {localCandidateId?: string; remoteCandidateId?: string; nominated?: boolean; state?: string};
+    let activePair: PairReport | undefined;
+    const candidates = new Map<string, string>();
+
+    stats.forEach((report) => {
+      if (report.type === 'local-candidate' || report.type === 'remote-candidate') {
+        const candidateType = (report as {candidateType?: string}).candidateType;
+        if (candidateType) {
+          candidates.set(report.id, candidateType);
+        }
+      } else if (report.type === 'candidate-pair') {
+        const pair = report as PairReport;
+        if (pair.state === 'succeeded' && (pair.nominated || !activePair)) {
+          activePair = pair;
+        }
+      } else if (report.type === 'transport') {
+        const transport = report as {selectedCandidatePairId?: string};
+        if (transport.selectedCandidatePairId) {
+          const selected = stats.get(transport.selectedCandidatePairId) as PairReport | undefined;
+          if (selected) {
+            activePair = selected;
+          }
+        }
+      }
+    });
+
+    const chosen: PairReport | undefined = activePair;
+    if (!chosen) return 'unknown';
+    const localType = chosen.localCandidateId ? candidates.get(chosen.localCandidateId) : undefined;
+    const remoteType = chosen.remoteCandidateId ? candidates.get(chosen.remoteCandidateId) : undefined;
+    if (localType === 'relay' || remoteType === 'relay') return 'relay';
+    if (localType === 'srflx' || remoteType === 'srflx') return 'srflx';
+    if (localType === 'prflx' || remoteType === 'prflx') return 'prflx';
+    if (localType === 'host' || remoteType === 'host') return 'host';
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 function tsToMillis(raw: unknown): number {
   const ts = raw as Timestamp | undefined;
@@ -203,13 +308,18 @@ export async function deleteWebRtcSignal(rawRoomId: string, signalId: string): P
   }
 }
 
-export function waitForIceGathering(pc: RTCPeerConnection, timeoutMs = 3500): Promise<void> {
+export function waitForIceGathering(
+  pc: RTCPeerConnection,
+  timeoutMs = 7000,
+  preferRelay = false,
+): Promise<void> {
   if (pc.iceGatheringState === 'complete') {
     return Promise.resolve();
   }
   return new Promise((resolve) => {
     let settled = false;
-    let hasSrflxOrRelay = false;
+    let hasRelay = false;
+    let hasSrflx = false;
     let graceTimer: number | null = null;
     const finish = () => {
       if (settled) return;
@@ -230,12 +340,16 @@ export function waitForIceGathering(pc: RTCPeerConnection, timeoutMs = 3500): Pr
       }
       const candStr = event.candidate.candidate || '';
       if (candStr.includes(' typ relay ')) {
-        // Relay candidate gathered — short grace to include backup relay then proceed immediately
+        // Relay candidate gathered — short grace to include backup TCP/TLS relay then proceed immediately
+        hasRelay = true;
         if (graceTimer !== null) window.clearTimeout(graceTimer);
-        graceTimer = window.setTimeout(finish, 350);
-      } else if (!hasSrflxOrRelay && candStr.includes(' typ srflx ')) {
-        hasSrflxOrRelay = true;
-        graceTimer = window.setTimeout(finish, 1800);
+        graceTimer = window.setTimeout(finish, 500);
+      } else if (!preferRelay && !hasRelay && !hasSrflx && candStr.includes(' typ srflx ')) {
+        // On 3G/4G mobile data, TURN allocation often takes 2–6s after STUN srflx arrives.
+        // Wait up to 4.5s more (capped by timeoutMs) so relay candidates actually make it into the SDP.
+        hasSrflx = true;
+        if (graceTimer !== null) window.clearTimeout(graceTimer);
+        graceTimer = window.setTimeout(finish, 4500);
       }
     };
     const timer = window.setTimeout(finish, timeoutMs);

@@ -10,7 +10,6 @@ import {
   Eraser,
   ExternalLink,
   Hand,
-  HelpCircle,
   Highlighter,
   LogOut,
   MessageSquare,
@@ -20,7 +19,6 @@ import {
   Minus,
   Move,
   PenTool,
-  RefreshCw,
   Send,
   Square,
   Trash2,
@@ -35,7 +33,6 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import {buildWhatsAppUrl} from '../lib/catalog';
 import {BuiltInVideoPanel, type VideoCallState} from './BuiltInVideoPanel';
 import type {ClassSession, ResourceItem} from '../types';
 import {
@@ -96,29 +93,6 @@ interface LiveClassroomViewProps {
 
 const COLORS = ['#13201B', '#0F4C3A', '#1D4ED8', '#B42318', '#9C7125', '#FFFFFF'];
 
-const VIDEO_SERVERS = [
-  {
-    id: 'guifi',
-    label: 'Server 1 · No Login',
-    domain: 'meet.guifi.net',
-    note: 'Open community server — works inside this classroom with no login needed.',
-  },
-  {
-    id: 'element',
-    label: 'Server 2 · Element Backup',
-    domain: 'jitsi.riot.im',
-    note: 'Backup server — works embedded with no moderator login required.',
-  },
-  {
-    id: 'jitsi',
-    label: 'Server 3 · Jitsi Official',
-    domain: 'meet.jit.si',
-    note: 'Official Jitsi backup — may ask the tutor to sign in first.',
-  },
-] as const;
-
-type VideoServerId = (typeof VIDEO_SERVERS)[number]['id'];
-
 function safeHttpUrl(raw: string): string {
   const trimmed = raw.trim();
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
@@ -144,17 +118,17 @@ export function LiveClassroomView({
 }: LiveClassroomViewProps) {
   const [stageMode, setStageMode] = useState<'whiteboard' | 'video'>(initialStageMode);
   const [sideTab, setSideTab] = useState<'chat' | 'comments' | 'people' | 'resources'>('chat');
-  const [videoEngine, setVideoEngine] = useState<'builtin' | 'jitsi'>('builtin');
-  const [videoServer, setVideoServer] = useState<VideoServerId>('guifi');
-  const [videoFrameKey, setVideoFrameKey] = useState(0);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [showVideoHelp, setShowVideoHelp] = useState(false);
   const [videoCallState, setVideoCallState] = useState<VideoCallState>({
     inCall: false,
     watchOnly: false,
     micMuted: false,
     speakerMuted: false,
     hasLiveBroadcaster: false,
+    connectedCount: 0,
+    connectingCount: 0,
+    failedCount: 0,
+    usingRelay: false,
   });
 
   const [tool, setTool] = useState<DrawTool>('pen');
@@ -1009,25 +983,17 @@ export function LiveClassroomView({
     }
   };
 
-  const selectedServer = VIDEO_SERVERS.find((s) => s.id === videoServer) || VIDEO_SERVERS[0];
-  const cleanRoomToken = roomId.replace(/[^a-zA-Z0-9]/g, '') || 'General';
-  const safeDisplayName = userName.replace(/["'<>#&]/g, '').trim() || 'KingsBridge Member';
-  const jitsiBaseUrl = `https://${selectedServer.domain}/KingsBridge-${cleanRoomToken}`;
-  const jitsiEmbedUrl = `${jitsiBaseUrl}#config.disableDeepLinking=true&config.prejoinConfig.enabled=true&config.enableWelcomePage=false&config.disableInviteFunctions=true&interfaceConfig.MOBILE_APP_PROMO=false&interfaceConfig.SHOW_JITSI_WATERMARK=false&userInfo.displayName="${encodeURIComponent(safeDisplayName)}"`;
   const externalMeetingUrl = safeHttpUrl(session.meetingUrl || '');
-  const activeVideoUrl =
-    session.meetingProvider === 'Jitsi Built-In' ? jitsiBaseUrl : externalMeetingUrl || jitsiBaseUrl;
-  const inviteWhatsAppUrl = buildWhatsAppUrl(
-    `Join our live KingsBridge ${session.subject} class (${session.courseTitle}):\n${activeVideoUrl}`,
-  );
+  const activeVideoUrl = externalMeetingUrl;
 
   const handleCopyVideoLink = async () => {
+    if (!activeVideoUrl) return;
     try {
       await navigator.clipboard.writeText(activeVideoUrl);
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 2400);
     } catch {
-      setShowVideoHelp(true);
+      // Clipboard unavailable
     }
   };
 
@@ -1084,9 +1050,17 @@ export function LiveClassroomView({
             >
               <Video className="w-3.5 h-3.5" />
               Live Video
-              {(videoCallState.inCall || videoCallState.hasLiveBroadcaster) && (
+              {videoCallState.inCall ? (
+                (videoCallState.connectedCount || 0) > 0 ? (
+                  <span className="w-2 h-2 rounded-full bg-[#B42318] animate-pulse" aria-label="Live" />
+                ) : (videoCallState.connectingCount || 0) > 0 ? (
+                  <span className="w-2 h-2 rounded-full bg-[#F79009] animate-pulse" aria-label="Connecting" />
+                ) : (videoCallState.failedCount || 0) > 0 ? (
+                  <span className="w-2 h-2 rounded-full bg-[#7A271A]" aria-label="Not connected" />
+                ) : null
+              ) : videoCallState.hasLiveBroadcaster ? (
                 <span className="w-2 h-2 rounded-full bg-[#B42318] animate-pulse" aria-label="Live" />
-              )}
+              ) : null}
             </button>
           </div>
 
@@ -1135,27 +1109,58 @@ export function LiveClassroomView({
         <section className="lg:col-span-8 xl:col-span-9 flex flex-col border-b lg:border-b-0 lg:border-r border-[#E2E5DE]">
           <div className={stageMode === 'whiteboard' ? 'flex-1 flex flex-col' : 'hidden'}>
               {/* Live Voice Status Strip above Whiteboard */}
-              {session.meetingProvider === 'Jitsi Built-In' && videoEngine === 'builtin' && (
+              {session.meetingProvider === 'Jitsi Built-In' && (
                 videoCallState.inCall ? (
-                  <div className="bg-[#0F4C3A] text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-2 font-medium">
-                      <span className="w-2 h-2 rounded-full bg-[#6CE9A6] animate-pulse" />
-                      {videoCallState.watchOnly
-                        ? videoCallState.speakerMuted
-                          ? 'Connected to live class — sound is muted.'
-                          : 'Listening live while viewing the whiteboard.'
-                        : videoCallState.micMuted
-                          ? 'Live class connected — your mic is currently muted.'
-                          : 'Your voice is LIVE while writing on the whiteboard!'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setStageMode('video')}
-                      className="px-2.5 py-1 text-[11px] font-semibold bg-white text-[#0F4C3A] rounded hover:bg-[#E8F0ED] cursor-pointer whitespace-nowrap"
-                    >
-                      Audio / Video Controls
-                    </button>
-                  </div>
+                  (() => {
+                    const conn = videoCallState.connectedCount || 0;
+                    const connecting = videoCallState.connectingCount || 0;
+                    const failed = videoCallState.failedCount || 0;
+                    const barClass =
+                      failed > 0 && conn === 0
+                        ? 'bg-[#7A271A] text-white'
+                        : connecting > 0 && conn === 0
+                          ? 'bg-[#9C7125] text-white'
+                          : 'bg-[#0F4C3A] text-white';
+                    const dotClass =
+                      failed > 0 && conn === 0
+                        ? 'w-2 h-2 rounded-full bg-[#FDA29B]'
+                        : connecting > 0 && conn === 0
+                          ? 'w-2 h-2 rounded-full bg-[#FEF0C7] animate-pulse'
+                          : conn > 0
+                            ? 'w-2 h-2 rounded-full bg-[#6CE9A6] animate-pulse'
+                            : 'w-2 h-2 rounded-full bg-white/70';
+                    const statusLabel =
+                      failed > 0 && conn === 0
+                        ? 'Audio/video not connected — tap Audio / Video Controls to reconnect.'
+                        : connecting > 0 && conn === 0
+                          ? 'Connecting live audio & video...'
+                          : conn === 0
+                            ? videoCallState.watchOnly
+                              ? 'In live room — waiting for tutor stream to connect.'
+                              : 'Broadcast ready — waiting for learners to connect.'
+                            : videoCallState.watchOnly
+                              ? videoCallState.speakerMuted
+                                ? 'Connected to live class — sound is muted.'
+                                : `Listening live while viewing the whiteboard${videoCallState.usingRelay ? ' (relay).' : '.'}`
+                              : videoCallState.micMuted
+                                ? 'Live class connected — your mic is currently muted.'
+                                : `Your voice is LIVE (${conn} connected)${videoCallState.usingRelay ? ' via relay.' : ' while writing on the whiteboard!'}`;
+                    return (
+                      <div className={`${barClass} px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs`}>
+                        <span className="inline-flex items-center gap-2 font-medium">
+                          <span className={dotClass} />
+                          {statusLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setStageMode('video')}
+                          className="px-2.5 py-1 text-[11px] font-semibold bg-white text-[#13201B] rounded hover:bg-[#E8F0ED] cursor-pointer whitespace-nowrap"
+                        >
+                          Audio / Video Controls
+                        </button>
+                      </div>
+                    );
+                  })()
                 ) : videoCallState.hasLiveBroadcaster ? (
                   <div className="bg-[#FEF3F2] border-b border-[#B42318]/25 text-[#912018] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-2 font-medium">
@@ -1662,153 +1667,30 @@ export function LiveClassroomView({
           </div>
           <div className={stageMode === 'video' ? 'flex-1 bg-[#13201B] flex flex-col' : 'hidden'}>
               {session.meetingProvider === 'Jitsi Built-In' ? (
-                videoEngine === 'builtin' ? (
-                  <BuiltInVideoPanel
-                    roomId={roomId}
-                    subject={session.subject}
-                    courseTitle={session.courseTitle}
-                    userId={userId}
-                    userName={userName}
-                    userRole={userRole}
-                    isStaff={isStaff}
-                    isAdmin={isAdmin}
-                    isAuthenticated={isAuthenticated}
-                    onSwitchToJitsi={() => setVideoEngine('jitsi')}
-                    onCallStateChange={setVideoCallState}
-                    onStartLiveClass={onStartLiveClass}
-                    onEndLiveClass={onEndLiveClass}
-                    onSignIn={onSignIn}
-                    handRaised={handRaised}
-                    onToggleHand={handleToggleHand}
-                    canSpeakByTutor={canSpeakByTutor}
-                    forceMutedByTutor={forceMutedByTutor}
-                    removedByTutor={removedByTutor}
-                    moderationParticipants={participants}
-                    onAllowSpeak={handleAllowSpeak}
-                    onMuteParticipant={handleMuteParticipant}
-                    onRemoveParticipant={handleRemoveParticipant}
-                  />
-                ) : (
-                <div className="flex-1 flex flex-col">
-                  {/* Video Controls Bar */}
-                  <div className="px-3 sm:px-4 py-2.5 bg-[#0D1713] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-white/85">
-                    <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => setVideoEngine('builtin')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#0F4C3A] hover:bg-[#14634C] rounded cursor-pointer whitespace-nowrap"
-                      >
-                        ← Built-In Video
-                      </button>
-                      <span className="font-semibold text-white whitespace-nowrap">{session.subject}</span>
-                      <select
-                        aria-label="Choose video server"
-                        value={videoServer}
-                        onChange={(e) => {
-                          setVideoServer(e.target.value as VideoServerId);
-                          setVideoFrameKey((k) => k + 1);
-                        }}
-                        className="px-2 py-1 text-[11px] font-medium bg-[#1A2A24] text-white border border-white/20 rounded focus:outline-none focus:border-white/50 cursor-pointer"
-                      >
-                        {VIDEO_SERVERS.map((srv) => (
-                          <option key={srv.id} value={srv.id}>
-                            {srv.label}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => setVideoFrameKey((k) => k + 1)}
-                        title="Reload video"
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/90 bg-white/10 hover:bg-white/20 rounded cursor-pointer whitespace-nowrap"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        <span className="hidden sm:inline">Reload</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCopyVideoLink}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/90 bg-white/10 hover:bg-white/20 rounded cursor-pointer whitespace-nowrap"
-                      >
-                        {linkCopied ? <Check className="w-3 h-3 text-[#6CE9A6]" /> : <Copy className="w-3 h-3" />}
-                        {linkCopied ? 'Copied!' : 'Copy Link'}
-                      </button>
-                      <a
-                        href={inviteWhatsAppUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/90 bg-[#0F4C3A] hover:bg-[#14634C] rounded whitespace-nowrap"
-                      >
-                        WhatsApp
-                      </a>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setShowVideoHelp((v) => !v)}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/80 hover:text-white cursor-pointer whitespace-nowrap"
-                      >
-                        <HelpCircle className="w-3.5 h-3.5" />
-                        Help
-                      </button>
-                      <a
-                        href={activeVideoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#13201B] bg-white hover:bg-[#E8F0ED] rounded whitespace-nowrap"
-                      >
-                        Open Full Screen
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Quick mobile / troubleshooting strip */}
-                  <div className="px-3 sm:px-4 py-2 bg-[#162721] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/80">
-                    <span>
-                      {selectedServer.note}{' '}
-                      <span className="text-white font-medium">
-                        On a phone or if camera/mic is blocked, tap Open Full Screen.
-                      </span>
-                    </span>
-                    <span className="font-mono text-white/60">Room: {cleanRoomToken}</span>
-                  </div>
-
-                  {showVideoHelp && (
-                    <div className="px-4 py-3 bg-[#FDF8EE] text-[#13201B] border-b border-[#9C7125]/30 text-xs space-y-2">
-                      <p className="font-semibold">Quick fixes if live video is not loading:</p>
-                      <ul className="list-disc pl-5 space-y-1 text-[#52605A]">
-                        <li>
-                          <strong className="text-[#13201B]">Not loading or slow?</strong> Try switching from{' '}
-                          <strong>Server 1 · No Login</strong> to <strong>Server 2 · Element Backup</strong> or tap{' '}
-                          <strong>Reload</strong>.
-                        </li>
-                        <li>
-                          <strong className="text-[#13201B]">Black screen or mic/camera blocked on phone?</strong> Tap{' '}
-                          <strong>Open Full Screen</strong> to launch in Chrome or Safari directly, then allow Camera &amp; Microphone.
-                        </li>
-                        <li>
-                          <strong className="text-[#13201B]">Asked to sign in?</strong> Only{' '}
-                          <strong>Server 3 · Jitsi Official</strong> asks the tutor to sign in — use Server 1 or Server 2 for no-login classes.
-                        </li>
-                        <li>
-                          Direct link:{' '}
-                          <span className="font-mono break-all text-[#13201B]">{activeVideoUrl}</span>
-                        </li>
-                      </ul>
-                    </div>
-                  )}
-
-                  <iframe
-                    key={`${selectedServer.id}-${videoFrameKey}`}
-                    src={jitsiEmbedUrl}
-                    title={`Live video classroom for ${session.courseTitle}`}
-                    allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; speaker-selection"
-                    allowFullScreen
-                    className="w-full flex-1 min-h-[420px] sm:min-h-[500px] border-0 bg-[#0D1713]"
-                  />
-                </div>
-                )
+                <BuiltInVideoPanel
+                  roomId={roomId}
+                  subject={session.subject}
+                  courseTitle={session.courseTitle}
+                  userId={userId}
+                  userName={userName}
+                  userRole={userRole}
+                  isStaff={isStaff}
+                  isAdmin={isAdmin}
+                  isAuthenticated={isAuthenticated}
+                  onCallStateChange={setVideoCallState}
+                  onStartLiveClass={onStartLiveClass}
+                  onEndLiveClass={onEndLiveClass}
+                  onSignIn={onSignIn}
+                  handRaised={handRaised}
+                  onToggleHand={handleToggleHand}
+                  canSpeakByTutor={canSpeakByTutor}
+                  forceMutedByTutor={forceMutedByTutor}
+                  removedByTutor={removedByTutor}
+                  moderationParticipants={participants}
+                  onAllowSpeak={handleAllowSpeak}
+                  onMuteParticipant={handleMuteParticipant}
+                  onRemoveParticipant={handleRemoveParticipant}
+                />
               ) : (
                 <div className="flex-1 flex items-center justify-center p-6 sm:p-8">
                   <div className="max-w-md w-full bg-white rounded-lg p-6 sm:p-8 text-center space-y-4">
@@ -1901,7 +1783,7 @@ export function LiveClassroomView({
                 </div>
               ) : (
                 <div className="px-3 py-1.5 bg-[#F9F9F7] border-b border-[#E2E5DE] text-[10px] text-[#52605A]">
-                  Synced to everyone in room <span className="font-mono font-semibold text-[#13201B]">{roomId}</span> · separate from Jitsi video chat.
+                  Synced to everyone in room <span className="font-mono font-semibold text-[#13201B]">{roomId}</span>.
                 </div>
               )}
               <div className="flex-1 overflow-y-auto p-4 space-y-4">

@@ -2,7 +2,6 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Check,
   Copy,
-  ExternalLink,
   Eye,
   Hand,
   Maximize2,
@@ -22,14 +21,17 @@ import {
 } from 'lucide-react';
 import {buildWhatsAppUrl} from '../lib/catalog';
 import {
-  ICE_SERVERS,
   deleteWebRtcSignal,
+  getRtcConfiguration,
+  getSelectedIceCandidateType,
+  hasCustomTurnConfig,
   removeVideoPeer,
   sendWebRtcSignal,
   subscribeToIncomingSignals,
   subscribeToVideoPeers,
   upsertVideoPeer,
   waitForIceGathering,
+  type IceCandidateType,
   type VideoPeerPresence,
   type WebRtcSignalDoc,
 } from '../lib/webrtcService';
@@ -40,6 +42,10 @@ export interface VideoCallState {
   micMuted: boolean;
   speakerMuted: boolean;
   hasLiveBroadcaster: boolean;
+  connectedCount?: number;
+  connectingCount?: number;
+  failedCount?: number;
+  usingRelay?: boolean;
 }
 
 interface ClassroomModerationParticipant {
@@ -61,7 +67,6 @@ interface BuiltInVideoPanelProps {
   isStaff?: boolean;
   isAdmin?: boolean;
   isAuthenticated: boolean;
-  onSwitchToJitsi: () => void;
   onCallStateChange?: (state: VideoCallState) => void;
   onStartLiveClass?: () => Promise<void> | void;
   onEndLiveClass?: () => Promise<void> | void;
@@ -77,6 +82,8 @@ interface BuiltInVideoPanelProps {
   onRemoveParticipant?: (targetUid: string) => void;
 }
 
+type PeerConnectionHealth = 'connecting' | 'reconnecting' | 'connected' | 'disconnected' | 'failed';
+
 interface RemoteTile {
   uid: string;
   name: string;
@@ -85,7 +92,11 @@ interface RemoteTile {
   micMuted: boolean;
   camOff: boolean;
   audioOnly: boolean;
-  connState: string;
+  connState: PeerConnectionHealth;
+  iceTransport?: IceCandidateType;
+  isRelayAttempt?: boolean;
+  hasLiveAudioTrack?: boolean;
+  hasLiveVideoTrack?: boolean;
   isHost: boolean;
   isBroadcasting: boolean;
 }
@@ -106,39 +117,98 @@ function isBroadcastingPeer(peer: Pick<VideoPeerPresence, 'camOff' | 'micMuted'>
   return !peer.camOff || !peer.micMuted;
 }
 
+async function acquireUserMedia(constraints: {
+  audio: boolean | MediaTrackConstraints;
+  video: boolean | MediaTrackConstraints;
+}): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia(constraints);
+  } catch (err) {
+    const errName = (err as {name?: string})?.name || '';
+    if (errName !== 'OverconstrainedError' && errName !== 'ConstraintNotSatisfiedError') {
+      throw err;
+    }
+    const videoPref = constraints.video;
+    const facingOnly =
+      videoPref && typeof videoPref === 'object' && 'facingMode' in videoPref && videoPref.facingMode
+        ? {facingMode: videoPref.facingMode}
+        : Boolean(videoPref);
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: constraints.audio ? true : false,
+        video: facingOnly,
+      });
+    } catch (fallbackErr) {
+      const fbName = (fallbackErr as {name?: string})?.name || '';
+      if (fbName !== 'OverconstrainedError' && fbName !== 'ConstraintNotSatisfiedError') {
+        throw fallbackErr;
+      }
+      return await navigator.mediaDevices.getUserMedia({
+        audio: constraints.audio ? true : false,
+        video: Boolean(constraints.video),
+      });
+    }
+  }
+}
+
 function RemoteVideoTile({
   tile,
   speakerMuted,
   isFeatured = false,
-  onSwitchToJitsi,
 }: {
   tile: RemoteTile;
   speakerMuted: boolean;
   isFeatured?: boolean;
-  onSwitchToJitsi?: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
 
-  const hasVideoTrack = Boolean(tile.stream && tile.stream.getVideoTracks().length > 0 && !tile.camOff && !tile.audioOnly);
+  const hasVideoTrack = Boolean(
+    tile.stream &&
+      tile.stream.getVideoTracks().some((t) => t.readyState === 'live') &&
+      !tile.camOff &&
+      !tile.audioOnly,
+  );
+  const isConnected = tile.connState === 'connected';
+  const isMediaLive = Boolean(
+    isConnected && tile.stream && (hasVideoTrack || (!tile.micMuted && tile.hasLiveAudioTrack)),
+  );
+  const isReconnecting = tile.connState === 'reconnecting' || tile.connState === 'disconnected';
+  const isFailed = tile.connState === 'failed';
 
   useEffect(() => {
-    if (videoRef.current && tile.stream && hasVideoTrack) {
-      videoRef.current.srcObject = tile.stream;
-      void videoRef.current.play().catch(() => {});
+    const videoEl = videoRef.current;
+    if (videoEl) {
+      videoEl.setAttribute('playsinline', 'true');
+      videoEl.setAttribute('webkit-playsinline', 'true');
+      if (tile.stream && hasVideoTrack) {
+        if (videoEl.srcObject !== tile.stream) {
+          videoEl.srcObject = tile.stream;
+        }
+        void videoEl.play().catch(() => {});
+      } else if (!hasVideoTrack && videoEl.srcObject) {
+        videoEl.srcObject = null;
+      }
     }
-    if (audioRef.current && tile.stream) {
-      audioRef.current.srcObject = tile.stream;
-      audioRef.current.muted = speakerMuted;
-      if (speakerMuted) {
-        setAudioBlocked(false);
-      } else {
-        void audioRef.current
-          .play()
-          .then(() => setAudioBlocked(false))
-          .catch(() => setAudioBlocked(true));
+    const audioEl = audioRef.current;
+    if (audioEl) {
+      audioEl.setAttribute('playsinline', 'true');
+      audioEl.setAttribute('webkit-playsinline', 'true');
+      if (tile.stream) {
+        if (audioEl.srcObject !== tile.stream) {
+          audioEl.srcObject = tile.stream;
+        }
+        audioEl.muted = speakerMuted;
+        if (speakerMuted) {
+          setAudioBlocked(false);
+        } else {
+          void audioEl
+            .play()
+            .then(() => setAudioBlocked(false))
+            .catch(() => setAudioBlocked(true));
+        }
       }
     }
   }, [tile.stream, hasVideoTrack, speakerMuted]);
@@ -163,6 +233,26 @@ function RemoteVideoTile({
     }
   };
 
+  const statusText = isConnected
+    ? tile.audioOnly
+      ? tile.micMuted
+        ? 'Connected (mic muted)'
+        : 'Connected — live voice'
+      : tile.camOff
+        ? 'Camera paused'
+        : hasVideoTrack
+          ? 'Connected'
+          : 'Waiting for video frames...'
+    : isFailed
+      ? hasCustomTurnConfig()
+        ? 'Could not connect audio/video on this network. Tap Reconnect to try again.'
+        : 'Connection failed after automatic relay retry. Tap Reconnect to try again.'
+      : isReconnecting
+        ? tile.isRelayAttempt
+          ? 'Reconnecting via relay server...'
+          : 'Connection dropped — reconnecting...'
+        : 'Connecting audio & video...';
+
   return (
     <div
       ref={containerRef}
@@ -184,29 +274,11 @@ function RemoteVideoTile({
             {tile.name.trim().slice(0, 1).toUpperCase() || 'T'}
           </div>
           <p className="text-sm font-semibold text-white/95">{tile.name}</p>
-          <p className="text-xs text-white/65 max-w-xs">
-            {tile.connState === 'connected'
-              ? tile.audioOnly
-                ? 'Live voice broadcast'
-                : 'Camera paused'
-              : tile.connState === 'failed'
-                ? 'Connection blocked by your network. Tap Reconnect or switch to Relay Video.'
-                : 'Connecting live stream...'}
-          </p>
-          {tile.connState === 'failed' && onSwitchToJitsi && (
-            <button
-              type="button"
-              onClick={onSwitchToJitsi}
-              className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#0F4C3A] text-white rounded-lg hover:bg-[#14634C] cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Try Relay Video (Jitsi Backup)
-            </button>
-          )}
+          <p className="text-xs text-white/65 max-w-xs">{statusText}</p>
         </div>
       )}
       <audio ref={audioRef} autoPlay playsInline muted={speakerMuted} className="sr-only" />
-      {audioBlocked && !speakerMuted && tile.stream && (
+      {audioBlocked && !speakerMuted && tile.stream && isConnected && (
         <button
           type="button"
           onClick={handleEnableAudio}
@@ -217,14 +289,32 @@ function RemoteVideoTile({
         </button>
       )}
       <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-2">
-        {tile.isHost || tile.isBroadcasting ? (
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#B42318] text-white rounded">
-            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-            {tile.isHost ? 'Live Teacher' : 'Live'}
-          </span>
-        ) : (
-          <span />
-        )}
+        <div className="flex items-center gap-1.5 min-w-0">
+          {isMediaLive && (tile.isHost || tile.isBroadcasting) ? (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#B42318] text-white rounded">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              {tile.isHost ? 'Live Teacher' : 'Live'}
+            </span>
+          ) : isConnected ? (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#0F4C3A] text-white rounded">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#6CE9A6]" />
+              Connected
+            </span>
+          ) : isFailed ? (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#7A271A] text-white rounded">
+              Not Connected
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#9C7125] text-white rounded">
+              {isReconnecting ? (tile.isRelayAttempt ? 'Relay Retry' : 'Reconnecting') : 'Connecting'}
+            </span>
+          )}
+          {isConnected && tile.iceTransport && tile.iceTransport !== 'unknown' && (
+            <span className="px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-black/60 text-white/85 rounded">
+              {tile.iceTransport === 'relay' ? 'Relay' : 'Direct'}
+            </span>
+          )}
+        </div>
         {hasVideoTrack && (
           <button
             type="button"
@@ -258,7 +348,6 @@ export function BuiltInVideoPanel({
   isStaff = false,
   isAdmin = false,
   isAuthenticated,
-  onSwitchToJitsi,
   onCallStateChange,
   onStartLiveClass,
   onEndLiveClass,
@@ -296,11 +385,16 @@ export function BuiltInVideoPanel({
   const screenStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const remoteStreamsRef = useRef<Map<string, MediaStream>>(new Map());
-  const peerStatesRef = useRef<Map<string, string>>(new Map());
+  const peerStatesRef = useRef<Map<string, PeerConnectionHealth>>(new Map());
   const peerMetaRef = useRef<Map<string, VideoPeerPresence>>(new Map());
+  const peerModeRef = useRef<Map<string, 'all' | 'relay'>>(new Map());
+  const iceTransportRef = useRef<Map<string, IceCandidateType>>(new Map());
+  const retryCountRef = useRef<Map<string, number>>(new Map());
+  const retryTimerRef = useRef<Map<string, number>>(new Map());
+  const watchdogTimerRef = useRef<Map<string, number>>(new Map());
+  const peerGenRef = useRef<Map<string, number>>(new Map());
   const offeredToRef = useRef<Set<string>>(new Set());
   const makingOfferRef = useRef<Set<string>>(new Set());
-  const retriedIceRef = useRef<Set<string>>(new Set());
   const inCallRef = useRef(false);
   const watchOnlyRef = useRef(false);
   const audioOnlyRef = useRef(false);
@@ -320,19 +414,39 @@ export function BuiltInVideoPanel({
     onEndLiveClassRef.current = onEndLiveClass;
   }, [onEndLiveClass, onStartLiveClass]);
 
+  const clearPeerTimers = useCallback((peerUid: string) => {
+    const retryTimer = retryTimerRef.current.get(peerUid);
+    if (retryTimer !== undefined) {
+      window.clearTimeout(retryTimer);
+      retryTimerRef.current.delete(peerUid);
+    }
+    const watchdogTimer = watchdogTimerRef.current.get(peerUid);
+    if (watchdogTimer !== undefined) {
+      window.clearTimeout(watchdogTimer);
+      watchdogTimerRef.current.delete(peerUid);
+    }
+  }, []);
+
   const syncTiles = useCallback(() => {
     const tiles: RemoteTile[] = [];
     peerMetaRef.current.forEach((meta, uid) => {
       if (uid === userId) return;
+      const stream = remoteStreamsRef.current.get(uid) || null;
+      const hasLiveAudioTrack = Boolean(stream?.getAudioTracks().some((t) => t.readyState === 'live'));
+      const hasLiveVideoTrack = Boolean(stream?.getVideoTracks().some((t) => t.readyState === 'live'));
       tiles.push({
         uid,
         name: meta.name,
         role: meta.role,
-        stream: remoteStreamsRef.current.get(uid) || null,
+        stream,
         micMuted: meta.micMuted,
         camOff: meta.camOff,
         audioOnly: meta.audioOnly,
         connState: peerStatesRef.current.get(uid) || 'connecting',
+        iceTransport: iceTransportRef.current.get(uid) || 'unknown',
+        isRelayAttempt: peerModeRef.current.get(uid) === 'relay',
+        hasLiveAudioTrack,
+        hasLiveVideoTrack,
         isHost: isHostRole(meta.role),
         isBroadcasting: isBroadcastingPeer(meta),
       });
@@ -347,20 +461,29 @@ export function BuiltInVideoPanel({
   }, [userId]);
 
   const closePeer = useCallback(
-    (peerUid: string) => {
+    (peerUid: string, preserveRetryState = false) => {
+      clearPeerTimers(peerUid);
       const pc = peersRef.current.get(peerUid);
       if (pc) {
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.ontrack = null;
         pc.close();
         peersRef.current.delete(peerUid);
       }
+      peerGenRef.current.set(peerUid, (peerGenRef.current.get(peerUid) || 0) + 1);
       remoteStreamsRef.current.delete(peerUid);
       peerStatesRef.current.delete(peerUid);
+      iceTransportRef.current.delete(peerUid);
       offeredToRef.current.delete(peerUid);
       makingOfferRef.current.delete(peerUid);
-      retriedIceRef.current.delete(peerUid);
+      if (!preserveRetryState) {
+        peerModeRef.current.delete(peerUid);
+        retryCountRef.current.delete(peerUid);
+      }
       syncTiles();
     },
-    [syncTiles],
+    [clearPeerTimers, syncTiles],
   );
 
   const attachOutgoingTrack = useCallback(
@@ -424,6 +547,7 @@ export function BuiltInVideoPanel({
     async (peerUid: string, pc: RTCPeerConnection, iceRestart = false) => {
       if (!inCallRef.current || makingOfferRef.current.has(peerUid)) return;
       makingOfferRef.current.add(peerUid);
+      const isRelay = peerModeRef.current.get(peerUid) === 'relay';
       try {
         const offer = await pc.createOffer({
           offerToReceiveAudio: true,
@@ -432,7 +556,7 @@ export function BuiltInVideoPanel({
         });
         if (!inCallRef.current || peersRef.current.get(peerUid) !== pc) return;
         await pc.setLocalDescription(offer);
-        await waitForIceGathering(pc, 3500);
+        await waitForIceGathering(pc, isRelay ? 8500 : 7000, isRelay);
         if (!inCallRef.current || peersRef.current.get(peerUid) !== pc) return;
         const finalSdp = pc.localDescription?.sdp || offer.sdp || '';
         await sendWebRtcSignal(roomId, {
@@ -453,21 +577,46 @@ export function BuiltInVideoPanel({
     [roomId, userId, userName, userRole],
   );
 
+  const scheduleRecoveryRef = useRef<(peerUid: string) => void>(() => {});
+
   const createPeerConnection = useCallback(
-    (peerUid: string, isOffer: boolean): RTCPeerConnection => {
+    (peerUid: string, isOffer: boolean, forceMode?: 'all' | 'relay'): RTCPeerConnection => {
+      clearPeerTimers(peerUid);
       const existing = peersRef.current.get(peerUid);
       if (existing) {
+        existing.onconnectionstatechange = null;
+        existing.oniceconnectionstatechange = null;
+        existing.ontrack = null;
         existing.close();
       }
-      const pc = new RTCPeerConnection(ICE_SERVERS);
+      const mode: 'all' | 'relay' = forceMode || peerModeRef.current.get(peerUid) || 'all';
+      peerModeRef.current.set(peerUid, mode);
+      const gen = (peerGenRef.current.get(peerUid) || 0) + 1;
+      peerGenRef.current.set(peerUid, gen);
+
+      const pc = new RTCPeerConnection(getRtcConfiguration(mode === 'relay'));
       attachLocalTracks(pc, isOffer);
 
       const remoteStream = new MediaStream();
       remoteStreamsRef.current.set(peerUid, remoteStream);
 
+      const isCurrentPc = () =>
+        inCallRef.current && peersRef.current.get(peerUid) === pc && peerGenRef.current.get(peerUid) === gen;
+
       const publishRemoteStream = () => {
+        if (!isCurrentPc()) return;
         remoteStreamsRef.current.set(peerUid, new MediaStream(remoteStream.getTracks()));
         syncTiles();
+      };
+
+      const checkTransport = () => {
+        void getSelectedIceCandidateType(pc).then((candType) => {
+          if (!isCurrentPc() || candType === 'unknown') return;
+          if (iceTransportRef.current.get(peerUid) !== candType) {
+            iceTransportRef.current.set(peerUid, candType);
+            syncTiles();
+          }
+        });
       };
 
       pc.ontrack = (event) => {
@@ -477,9 +626,9 @@ export function BuiltInVideoPanel({
             remoteStream.addTrack(track);
             existingIds.add(track.id);
           }
-          track.onunmute = () => {
-            publishRemoteStream();
-          };
+          track.onunmute = publishRemoteStream;
+          track.onmute = publishRemoteStream;
+          track.onended = publishRemoteStream;
         };
         if (event.streams && event.streams[0]) {
           event.streams[0].getTracks().forEach(registerTrack);
@@ -491,54 +640,164 @@ export function BuiltInVideoPanel({
         publishRemoteStream();
       };
 
-      const updatePeerState = (rawState: string) => {
-        const normalized =
-          rawState === 'completed'
-            ? 'connected'
-            : rawState === 'checking' || rawState === 'new'
-              ? 'connecting'
-              : rawState;
-        peerStatesRef.current.set(peerUid, normalized);
-        if (normalized === 'connected') {
-          retriedIceRef.current.delete(peerUid);
+      const armWatchdog = (delayMs: number) => {
+        const existingTimer = watchdogTimerRef.current.get(peerUid);
+        if (existingTimer !== undefined) {
+          window.clearTimeout(existingTimer);
         }
+        const t = window.setTimeout(() => {
+          watchdogTimerRef.current.delete(peerUid);
+          if (!isCurrentPc()) return;
+          const ice = pc.iceConnectionState;
+          const conn = pc.connectionState;
+          if (ice === 'connected' || ice === 'completed' || conn === 'connected') return;
+          scheduleRecoveryRef.current(peerUid);
+        }, delayMs);
+        watchdogTimerRef.current.set(peerUid, t);
+      };
+
+      const updatePeerState = (rawState: string) => {
+        if (!isCurrentPc()) return;
+        let normalized: PeerConnectionHealth = 'connecting';
+        if (rawState === 'completed' || rawState === 'connected') {
+          normalized = 'connected';
+          clearPeerTimers(peerUid);
+          retryCountRef.current.set(peerUid, 0);
+          checkTransport();
+          window.setTimeout(checkTransport, 2000);
+        } else if (rawState === 'failed') {
+          normalized = 'failed';
+        } else if (rawState === 'disconnected') {
+          normalized = 'disconnected';
+        } else if (rawState === 'reconnecting') {
+          normalized = 'reconnecting';
+        } else {
+          normalized = 'connecting';
+        }
+        peerStatesRef.current.set(peerUid, normalized);
         syncTiles();
       };
 
       pc.onconnectionstatechange = () => {
-        updatePeerState(pc.connectionState);
+        if (!isCurrentPc()) return;
+        const connState = pc.connectionState;
+        if (connState === 'connected') {
+          updatePeerState('connected');
+        } else if (connState === 'failed') {
+          updatePeerState('failed');
+          scheduleRecoveryRef.current(peerUid);
+        } else if (connState === 'disconnected') {
+          updatePeerState('disconnected');
+          armWatchdog(6000);
+        } else if (connState === 'connecting' || connState === 'new') {
+          if (peerStatesRef.current.get(peerUid) !== 'reconnecting') {
+            updatePeerState('connecting');
+          }
+          armWatchdog(15000);
+        }
       };
 
       pc.oniceconnectionstatechange = () => {
+        if (!isCurrentPc()) return;
         const iceState = pc.iceConnectionState;
-        if (iceState === 'failed') {
+        if (iceState === 'connected' || iceState === 'completed') {
+          updatePeerState(iceState);
+        } else if (iceState === 'failed') {
           updatePeerState('failed');
-          if (!retriedIceRef.current.has(peerUid) && inCallRef.current && userId > peerUid) {
-            retriedIceRef.current.add(peerUid);
-            window.setTimeout(() => {
-              if (inCallRef.current && peersRef.current.get(peerUid) === pc) {
-                void sendOfferInternal(peerUid, pc, true);
-              }
-            }, 1200);
+          scheduleRecoveryRef.current(peerUid);
+        } else if (iceState === 'disconnected') {
+          updatePeerState('disconnected');
+          armWatchdog(6000);
+        } else if (iceState === 'checking' || iceState === 'new') {
+          if (pc.connectionState !== 'connected') {
+            if (peerStatesRef.current.get(peerUid) !== 'reconnecting') {
+              updatePeerState('connecting');
+            }
+            armWatchdog(15000);
           }
-        } else if (iceState === 'connected' || iceState === 'completed') {
-          updatePeerState(iceState);
-        } else if (pc.connectionState !== 'connected') {
-          updatePeerState(iceState);
         }
       };
 
       peersRef.current.set(peerUid, pc);
+      armWatchdog(15000);
       return pc;
     },
-    [attachLocalTracks, sendOfferInternal, syncTiles, userId],
+    [attachLocalTracks, clearPeerTimers, syncTiles],
   );
 
+  const schedulePeerRecovery = useCallback(
+    (peerUid: string) => {
+      if (!inCallRef.current || !peerMetaRef.current.has(peerUid)) return;
+      if (retryTimerRef.current.has(peerUid)) return;
+
+      const prevAttempts = retryCountRef.current.get(peerUid) || 0;
+      if (prevAttempts >= 3) {
+        clearPeerTimers(peerUid);
+        peerStatesRef.current.set(peerUid, 'failed');
+        syncTiles();
+        return;
+      }
+
+      const attempt = prevAttempts + 1;
+      retryCountRef.current.set(peerUid, attempt);
+      const useRelay = attempt >= 2;
+      if (useRelay) {
+        peerModeRef.current.set(peerUid, 'relay');
+      }
+      peerStatesRef.current.set(peerUid, 'reconnecting');
+      syncTiles();
+
+      // Higher UID leads recovery first; lower UID steps in after a short grace period
+      // so neither side gets permanently stuck if the other device lost signaling.
+      const isLeader = userId > peerUid;
+      const delayMs = isLeader
+        ? attempt === 1
+          ? 1500
+          : attempt === 2
+            ? 2500
+            : 4500
+        : attempt === 1
+          ? 4500
+          : attempt === 2
+            ? 6000
+            : 8000;
+
+      const timer = window.setTimeout(() => {
+        retryTimerRef.current.delete(peerUid);
+        if (!inCallRef.current || !peerMetaRef.current.has(peerUid)) return;
+        const currentPc = peersRef.current.get(peerUid);
+        if (
+          currentPc &&
+          (currentPc.iceConnectionState === 'connected' ||
+            currentPc.iceConnectionState === 'completed' ||
+            currentPc.connectionState === 'connected')
+        ) {
+          retryCountRef.current.set(peerUid, 0);
+          return;
+        }
+
+        offeredToRef.current.add(peerUid);
+        if (useRelay || !currentPc || currentPc.connectionState === 'closed' || currentPc.connectionState === 'failed') {
+          const rebuilt = createPeerConnection(peerUid, true, useRelay ? 'relay' : 'all');
+          void sendOfferInternal(peerUid, rebuilt, true);
+        } else {
+          void sendOfferInternal(peerUid, currentPc, true);
+        }
+      }, delayMs);
+      retryTimerRef.current.set(peerUid, timer);
+    },
+    [clearPeerTimers, createPeerConnection, sendOfferInternal, syncTiles, userId],
+  );
+
+  useEffect(() => {
+    scheduleRecoveryRef.current = schedulePeerRecovery;
+  }, [schedulePeerRecovery]);
+
   const sendOfferTo = useCallback(
-    async (peer: VideoPeerPresence) => {
+    async (peer: VideoPeerPresence, forceMode?: 'all' | 'relay') => {
       if (!inCallRef.current || offeredToRef.current.has(peer.uid)) return;
       offeredToRef.current.add(peer.uid);
-      const pc = createPeerConnection(peer.uid, true);
+      const pc = createPeerConnection(peer.uid, true, forceMode);
       await sendOfferInternal(peer.uid, pc, false);
     },
     [createPeerConnection, sendOfferInternal],
@@ -580,18 +839,29 @@ export function BuiltInVideoPanel({
             return;
           }
 
-          if (!pc || pc.connectionState === 'closed' || pc.connectionState === 'failed') {
-            pc = createPeerConnection(sig.fromUid, false);
+          if (
+            !pc ||
+            pc.connectionState === 'closed' ||
+            pc.connectionState === 'failed' ||
+            pc.iceConnectionState === 'failed'
+          ) {
+            const desiredMode = peerModeRef.current.get(sig.fromUid) || 'all';
+            pc = createPeerConnection(sig.fromUid, false, desiredMode);
           } else if (offerCollision && isPolite && pc.signalingState === 'have-local-offer') {
-            await pc.setLocalDescription({type: 'rollback'});
+            try {
+              await pc.setLocalDescription({type: 'rollback'});
+            } catch {
+              pc = createPeerConnection(sig.fromUid, false, peerModeRef.current.get(sig.fromUid) || 'all');
+            }
           }
 
+          const isRelay = peerModeRef.current.get(sig.fromUid) === 'relay';
           await pc.setRemoteDescription({type: 'offer', sdp: sig.sdp});
           attachLocalTracks(pc, false);
           const answer = await pc.createAnswer();
           if (!inCallRef.current || peersRef.current.get(sig.fromUid) !== pc) return;
           await pc.setLocalDescription(answer);
-          await waitForIceGathering(pc, 3500);
+          await waitForIceGathering(pc, isRelay ? 8500 : 7000, isRelay);
           if (!inCallRef.current || peersRef.current.get(sig.fromUid) !== pc) return;
           const finalSdp = pc.localDescription?.sdp || answer.sdp || '';
           await sendWebRtcSignal(roomId, {
@@ -669,10 +939,62 @@ export function BuiltInVideoPanel({
     return unsub;
   }, [handleIncomingSignal, inCall, isAuthenticated, roomId, userId]);
 
+  // Recover automatically when mobile phones switch Wi-Fi <-> Mobile Data or return from background
   useEffect(() => {
-    if (localVideoRef.current && (screenStreamRef.current || localStreamRef.current)) {
-      localVideoRef.current.srcObject = screenStreamRef.current || localStreamRef.current;
-      void localVideoRef.current.play().catch(() => {});
+    if (!inCall) return;
+    const recoverStalledPeers = () => {
+      if (!inCallRef.current) return;
+      peerMetaRef.current.forEach((peer) => {
+        if (peer.uid === userId) return;
+        if (watchOnlyRef.current && !isHostRole(peer.role) && !isBroadcastingPeer(peer)) return;
+        const pc = peersRef.current.get(peer.uid);
+        const state = peerStatesRef.current.get(peer.uid);
+        if (
+          !pc ||
+          state === 'failed' ||
+          state === 'disconnected' ||
+          pc.iceConnectionState === 'failed' ||
+          pc.iceConnectionState === 'disconnected' ||
+          pc.connectionState === 'failed' ||
+          pc.connectionState === 'disconnected'
+        ) {
+          retryCountRef.current.set(peer.uid, 0);
+          schedulePeerRecovery(peer.uid);
+        }
+      });
+    };
+
+    const handleOnline = () => {
+      setErrorMsg('');
+      recoverStalledPeers();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (localVideoRef.current && localVideoRef.current.paused) {
+          void localVideoRef.current.play().catch(() => {});
+        }
+        recoverStalledPeers();
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [inCall, schedulePeerRecovery, userId]);
+
+  useEffect(() => {
+    const el = localVideoRef.current;
+    const nextStream = screenStreamRef.current || localStreamRef.current;
+    if (el && nextStream) {
+      el.setAttribute('playsinline', 'true');
+      el.setAttribute('webkit-playsinline', 'true');
+      if (el.srcObject !== nextStream) {
+        el.srcObject = nextStream;
+      }
+      void el.play().catch(() => {});
     }
   }, [inCall, watchOnly, sharingScreen, camOff, audioOnly, localStreamVersion, remoteTiles.length]);
 
@@ -684,6 +1006,11 @@ export function BuiltInVideoPanel({
       setWatchOnly(false);
       setSharingScreen(false);
 
+      retryTimerRef.current.forEach((timer) => window.clearTimeout(timer));
+      retryTimerRef.current.clear();
+      watchdogTimerRef.current.forEach((timer) => window.clearTimeout(timer));
+      watchdogTimerRef.current.clear();
+
       const peerIds = Array.from(peersRef.current.keys());
       const staleBroadcasterIds =
         markEnded && isAdmin
@@ -692,11 +1019,21 @@ export function BuiltInVideoPanel({
               .map((p) => p.uid)
           : [];
 
-      peersRef.current.forEach((pc) => pc.close());
+      peersRef.current.forEach((pc) => {
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.ontrack = null;
+        pc.close();
+      });
       peersRef.current.clear();
       remoteStreamsRef.current.clear();
       peerStatesRef.current.clear();
+      peerModeRef.current.clear();
+      iceTransportRef.current.clear();
+      retryCountRef.current.clear();
+      peerGenRef.current.clear();
       offeredToRef.current.clear();
+      makingOfferRef.current.clear();
 
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
       screenStreamRef.current = null;
@@ -869,7 +1206,7 @@ export function BuiltInVideoPanel({
     }
     setErrorMsg('');
     try {
-      const camStream = await navigator.mediaDevices.getUserMedia({
+      const camStream = await acquireUserMedia({
         audio: false,
         video: {
           facingMode,
@@ -941,7 +1278,7 @@ export function BuiltInVideoPanel({
     }
     setErrorMsg('');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await acquireUserMedia({
         audio: {echoCancellation: true, noiseSuppression: true},
         video: false,
       });
@@ -1000,13 +1337,13 @@ export function BuiltInVideoPanel({
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setErrorMsg('Your browser does not support camera/mic here. Open in Chrome or Safari, or tap Jitsi Backup.');
+      setErrorMsg('Your browser does not support camera/mic here. Please open this page in Chrome or Safari.');
       return;
     }
 
     setJoining(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await acquireUserMedia({
         audio: startMicMuted ? false : {echoCancellation: true, noiseSuppression: true},
         video: voiceOnly
           ? false
@@ -1104,7 +1441,8 @@ export function BuiltInVideoPanel({
     if (audioOnly || !localStreamRef.current || sharingScreen) return;
     const nextFacing = facingMode === 'user' ? 'environment' : 'user';
     try {
-      const newCamStream = await navigator.mediaDevices.getUserMedia({
+      const newCamStream = await acquireUserMedia({
+        audio: false,
         video: {facingMode: nextFacing, width: {ideal: 640}, height: {ideal: 480}},
       });
       const newTrack = newCamStream.getVideoTracks()[0];
@@ -1187,12 +1525,17 @@ export function BuiltInVideoPanel({
   };
 
   const handleReconnect = () => {
-    offeredToRef.current.clear();
+    setErrorMsg('');
     peerMetaRef.current.forEach((peer) => {
       if (peer.uid === userId) return;
-      if (watchOnlyRef.current && !isBroadcastingPeer(peer)) return;
-      closePeer(peer.uid);
-      void sendOfferTo(peer);
+      if (watchOnlyRef.current && !isHostRole(peer.role) && !isBroadcastingPeer(peer)) return;
+      const wasRelay = peerModeRef.current.get(peer.uid) === 'relay';
+      const prevState = peerStatesRef.current.get(peer.uid);
+      const nextMode: 'all' | 'relay' = prevState === 'failed' && !wasRelay ? 'relay' : wasRelay ? 'all' : 'relay';
+      closePeer(peer.uid, true);
+      retryCountRef.current.set(peer.uid, 0);
+      peerModeRef.current.set(peer.uid, nextMode);
+      void sendOfferTo(peer, nextMode);
     });
   };
 
@@ -1201,6 +1544,20 @@ export function BuiltInVideoPanel({
     .sort((a, b) => Number(isHostRole(b.role)) - Number(isHostRole(a.role)));
   const viewerCount = waitingPeers.filter((p) => !isBroadcastingPeer(p)).length;
   const hasLiveBroadcaster = liveBroadcasters.length > 0;
+  const connectedPeers = remoteTiles.filter((t) => t.connState === 'connected');
+  const connectedCount = connectedPeers.length;
+  const connectingCount = remoteTiles.filter(
+    (t) => t.connState === 'connecting' || t.connState === 'reconnecting' || t.connState === 'disconnected',
+  ).length;
+  const failedCount = remoteTiles.filter((t) => t.connState === 'failed').length;
+  const usingRelay = connectedPeers.some((t) => t.iceTransport === 'relay');
+  const hasVerifiedLocalMedia =
+    !audioOnly && !camOff
+      ? Boolean(
+          localStreamRef.current?.getVideoTracks().some((t) => t.readyState === 'live') ||
+            screenStreamRef.current?.getVideoTracks().some((t) => t.readyState === 'live'),
+        )
+      : !micMuted && Boolean(localStreamRef.current?.getAudioTracks().some((t) => t.readyState === 'live'));
 
   useEffect(() => {
     onCallStateChange?.({
@@ -1209,8 +1566,23 @@ export function BuiltInVideoPanel({
       micMuted,
       speakerMuted,
       hasLiveBroadcaster,
+      connectedCount,
+      connectingCount,
+      failedCount,
+      usingRelay,
     });
-  }, [hasLiveBroadcaster, inCall, micMuted, onCallStateChange, speakerMuted, watchOnly]);
+  }, [
+    connectedCount,
+    connectingCount,
+    failedCount,
+    hasLiveBroadcaster,
+    inCall,
+    micMuted,
+    onCallStateChange,
+    speakerMuted,
+    usingRelay,
+    watchOnly,
+  ]);
 
   const hasLiveLocalAudio = Boolean(
     localStreamRef.current?.getAudioTracks().some((t) => t.readyState === 'live'),
@@ -1259,10 +1631,39 @@ export function BuiltInVideoPanel({
       <div className="px-3 sm:px-4 py-2.5 bg-[#0D1713] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-white/85">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           {inCall && !watchOnly && isStaff ? (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#B42318] text-white rounded whitespace-nowrap">
-              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-              Live
-            </span>
+            connectedCount > 0 && hasVerifiedLocalMedia ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#B42318] text-white rounded whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                Live
+              </span>
+            ) : failedCount > 0 && connectedCount === 0 ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#7A271A] text-white rounded whitespace-nowrap">
+                Connection Failed
+              </span>
+            ) : connectingCount > 0 && connectedCount === 0 ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#9C7125] text-white rounded whitespace-nowrap">
+                Connecting
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap">
+                {hasVerifiedLocalMedia ? 'Ready · Waiting' : 'Paused / Muted'}
+              </span>
+            )
+          ) : inCall ? (
+            connectedCount > 0 ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#6CE9A6]" />
+                Connected{usingRelay ? ' · Relay' : ''}
+              </span>
+            ) : failedCount > 0 ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#7A271A] text-white rounded whitespace-nowrap">
+                Not Connected
+              </span>
+            ) : connectingCount > 0 ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#9C7125] text-white rounded whitespace-nowrap">
+                Connecting
+              </span>
+            ) : null
           ) : liveBroadcasters.length > 0 ? (
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#B42318] text-white rounded whitespace-nowrap">
               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
@@ -1272,7 +1673,11 @@ export function BuiltInVideoPanel({
           <span className="font-semibold text-white whitespace-nowrap">{subject}</span>
           <span className="inline-flex items-center gap-1 text-[11px] text-white/75 whitespace-nowrap">
             <Eye className="w-3 h-3" />
-            {inCall ? `${remoteTiles.length} connected` : `${viewerCount} watching`}
+            {inCall
+              ? remoteTiles.length > 0
+                ? `${connectedCount}/${remoteTiles.length} connected`
+                : '0 connected'
+              : `${viewerCount} watching`}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1292,16 +1697,27 @@ export function BuiltInVideoPanel({
           >
             WhatsApp
           </a>
-          <button
-            type="button"
-            onClick={onSwitchToJitsi}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/75 border border-white/20 hover:text-white hover:border-white/40 rounded cursor-pointer whitespace-nowrap"
-          >
-            Jitsi Backup
-            <ExternalLink className="w-3 h-3" />
-          </button>
         </div>
       </div>
+
+      {inCall && failedCount > 0 && connectedCount === 0 && (
+        <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#912018] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {hasCustomTurnConfig()
+              ? 'Audio/video could not connect after automatic direct and relay retries.'
+              : 'Audio/video could not connect on this network. Automatic relay retry used the shared public fallback server.'}
+            {isStaff && !hasCustomTurnConfig() ? ' Configure dedicated TURN credentials for reliable mobile connections.' : ''}
+          </span>
+          <button
+            type="button"
+            onClick={handleReconnect}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#B42318] text-white rounded hover:bg-[#912018] cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3 h-3" />
+            Retry Connection
+          </button>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#B42318]">
@@ -1349,14 +1765,6 @@ export function BuiltInVideoPanel({
                       Sign In &amp; Join Live Class
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    onClick={onSwitchToJitsi}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#E2E5DE] text-[#13201B] bg-[#F9F9F7] rounded-lg hover:bg-[#F1F2EE] cursor-pointer"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    Try Relay Video (Jitsi Backup)
-                  </button>
                 </div>
                 <p className="text-[11px] text-[#52605A] leading-relaxed">
                   After signing in, you will stay right here in this live room — no need to search on the home page.
@@ -1518,7 +1926,7 @@ export function BuiltInVideoPanel({
             </div>
           )}
           {featuredHostTile ? (
-            <RemoteVideoTile tile={featuredHostTile} speakerMuted={speakerMuted} isFeatured onSwitchToJitsi={onSwitchToJitsi} />
+            <RemoteVideoTile tile={featuredHostTile} speakerMuted={speakerMuted} isFeatured />
           ) : (
             <div className="flex-1 min-h-[300px] bg-[#0D1713] border border-white/10 rounded-lg flex flex-col items-center justify-center p-6 text-center space-y-3">
               <div className="w-14 h-14 rounded-full bg-[#0F4C3A]/40 border border-white/15 flex items-center justify-center text-white/80">
@@ -1611,24 +2019,34 @@ export function BuiltInVideoPanel({
             )}
             {showRemoteAsMainStage && featuredHostTile ? (
               <div className="relative flex-1 flex flex-col">
-                <RemoteVideoTile tile={featuredHostTile} speakerMuted={speakerMuted} isFeatured onSwitchToJitsi={onSwitchToJitsi} />
+                <RemoteVideoTile tile={featuredHostTile} speakerMuted={speakerMuted} isFeatured />
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#0D1713] border border-white/10 text-xs text-white/85">
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <span
                       className={`w-2 h-2 rounded-full ${
-                        micMuted && camOff ? 'bg-[#FDA29B]' : 'bg-[#6CE9A6] animate-pulse'
+                        featuredHostTile.connState !== 'connected'
+                          ? featuredHostTile.connState === 'failed'
+                            ? 'bg-[#B42318]'
+                            : 'bg-[#F79009] animate-pulse'
+                          : micMuted && camOff
+                            ? 'bg-[#FDA29B]'
+                            : 'bg-[#6CE9A6] animate-pulse'
                       }`}
                     />
-                    {!audioOnly && !camOff
-                      ? micMuted
-                        ? 'Your camera is ON (mic muted)'
-                        : `Your camera & mic are ON — ${featuredHostTile.name} can see and hear you`
-                      : micMuted
-                        ? 'Your mic is muted'
-                        : `You are on Mic — ${featuredHostTile.name} can hear you`}
+                    {featuredHostTile.connState !== 'connected'
+                      ? featuredHostTile.connState === 'failed'
+                        ? `Not connected to ${featuredHostTile.name} — tap Reconnect`
+                        : `Connecting to ${featuredHostTile.name}...`
+                      : !audioOnly && !camOff
+                        ? micMuted
+                          ? 'Your camera is ON (mic muted)'
+                          : `Your camera & mic are ON — ${featuredHostTile.name} can see and hear you`
+                        : micMuted
+                          ? 'Your mic is muted'
+                          : `You are on Mic — ${featuredHostTile.name} can hear you`}
                   </span>
                   <span className="text-[11px] text-white/60">
-                    {viewerCount} watching · {activeRemoteTiles.length} live
+                    {connectedCount}/{remoteTiles.length} connected
                   </span>
                 </div>
               </div>
@@ -1649,17 +2067,33 @@ export function BuiltInVideoPanel({
                       {userName.trim().slice(0, 1).toUpperCase() || 'T'}
                     </div>
                     <p className="text-sm font-medium text-white/90">
-                      {audioOnly ? 'Live Voice Broadcast Active' : 'Camera Paused'}
+                      {audioOnly ? 'Voice Broadcast Ready' : 'Camera Paused'}
                     </p>
                   </div>
                 )}
                 <div className="absolute top-2.5 left-2.5 flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide bg-[#B42318] text-white rounded">
-                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                    {isStaff ? 'You are Live' : 'On Mic'}
-                  </span>
+                  {connectedCount > 0 && hasVerifiedLocalMedia ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide bg-[#B42318] text-white rounded">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                      {isStaff ? 'You are Live' : 'On Mic'}
+                    </span>
+                  ) : failedCount > 0 && connectedCount === 0 ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide bg-[#7A271A] text-white rounded">
+                      Not Connected
+                    </span>
+                  ) : connectingCount > 0 && connectedCount === 0 ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide bg-[#9C7125] text-white rounded">
+                      Connecting...
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide bg-[#0F4C3A] text-white rounded">
+                      {isStaff ? 'Ready · Waiting' : 'Waiting'}
+                    </span>
+                  )}
                   <span className="px-2 py-1 text-[11px] font-medium bg-black/65 text-white rounded">
-                    {remoteTiles.length} {remoteTiles.length === 1 ? 'person' : 'people'} connected
+                    {remoteTiles.length > 0
+                      ? `${connectedCount}/${remoteTiles.length} connected`
+                      : '0 connected'}
                   </span>
                 </div>
                 <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2">
@@ -1701,15 +2135,15 @@ export function BuiltInVideoPanel({
                   </div>
                 )}
                 {gridTiles.map((tile) => (
-                  <RemoteVideoTile key={tile.uid} tile={tile} speakerMuted={speakerMuted} onSwitchToJitsi={onSwitchToJitsi} />
+                  <RemoteVideoTile key={tile.uid} tile={tile} speakerMuted={speakerMuted} />
                 ))}
               </div>
             )}
 
             {remoteTiles.length === 0 && (
               <p className="text-center text-xs text-white/75">
-                You are live! Tap <strong>WhatsApp</strong> above to alert learners to open KingsBridge and tap{' '}
-                <strong>Watch Live</strong> in room <span className="font-mono text-white">{roomId}</span>.
+                Broadcast room is ready — no learners connected yet. Tap <strong>WhatsApp</strong> above to invite learners to room{' '}
+                <span className="font-mono text-white">{roomId}</span>.
               </p>
             )}
           </div>
