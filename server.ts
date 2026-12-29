@@ -259,44 +259,54 @@ async function startServer() {
     const cfKeyId = (process.env.CLOUDFLARE_TURN_KEY_ID || '').trim();
     const cfApiToken = (process.env.CLOUDFLARE_TURN_API_TOKEN || '').trim();
     if (cfKeyId && cfApiToken && /^[a-zA-Z0-9-]+$/.test(cfKeyId)) {
-      try {
-        const cfResp = await fetch(
-          `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfKeyId)}/credentials/generate`,
-          {
+      const cfEndpoints = [
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfKeyId)}/credentials/generate-ice-servers`,
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfKeyId)}/credentials/generate`,
+      ];
+      for (const cfUrl of cfEndpoints) {
+        try {
+          const cfResp = await fetch(cfUrl, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${cfApiToken}`,
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({ttl: 86400}),
-          },
-        );
-        if (cfResp.ok) {
-          const payload = (await cfResp.json()) as {
-            iceServers?: {urls: string | string[]; username?: string; credential?: string} | Array<{urls: string | string[]; username?: string; credential?: string}>;
-          };
-          const cfServers = Array.isArray(payload.iceServers)
-            ? payload.iceServers
-            : payload.iceServers
-              ? [payload.iceServers]
-              : [];
-          const merged = [...DEFAULT_STUN_SERVERS, ...cfServers];
-          const transports = inspectTransports(cfServers);
-          if (transports.udp || transports.tcp || transports.tls) {
-            res.json({
-              iceServers: merged,
-              turnConfigured: true,
-              provider: 'cloudflare',
-              transports,
-              expiresInSeconds: 86400,
-            });
-            return;
+          });
+          if (cfResp.ok) {
+            const payload = (await cfResp.json()) as {
+              iceServers?:
+                | {urls: string | string[]; username?: string; credential?: string}
+                | Array<{urls: string | string[]; username?: string; credential?: string}>;
+            };
+            const cfServers = Array.isArray(payload.iceServers)
+              ? payload.iceServers
+              : payload.iceServers
+                ? [payload.iceServers]
+                : [];
+            const merged = [...DEFAULT_STUN_SERVERS, ...cfServers];
+            const transports = inspectTransports(cfServers);
+            if (transports.udp || transports.tcp || transports.tls) {
+              res.json({
+                iceServers: merged,
+                turnConfigured: true,
+                provider: 'cloudflare',
+                transports,
+                expiresInSeconds: 86400,
+              });
+              return;
+            }
+            break;
           }
-        } else {
+          if (cfResp.status === 404) {
+            continue;
+          }
           console.error(`Cloudflare TURN credential request returned HTTP ${cfResp.status}`);
+          break;
+        } catch (err) {
+          console.error('Cloudflare TURN credential fetch failed:', err instanceof Error ? err.message : 'unknown error');
+          break;
         }
-      } catch (err) {
-        console.error('Cloudflare TURN credential fetch failed:', err instanceof Error ? err.message : 'unknown error');
       }
     }
 
