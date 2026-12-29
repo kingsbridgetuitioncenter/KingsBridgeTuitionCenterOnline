@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  Activity,
   Check,
   Copy,
   Eye,
@@ -21,10 +22,11 @@ import {
 } from 'lucide-react';
 import {buildWhatsAppUrl} from '../lib/catalog';
 import {
+  buildRtcConfiguration,
   deleteWebRtcSignal,
-  getRtcConfiguration,
-  getSelectedIceCandidateType,
-  hasCustomTurnConfig,
+  fetchTurnIceConfig,
+  getCachedTurnIceConfig,
+  getSelectedIcePairDetails,
   removeVideoPeer,
   sendWebRtcSignal,
   subscribeToIncomingSignals,
@@ -32,6 +34,9 @@ import {
   upsertVideoPeer,
   waitForIceGathering,
   type IceCandidateType,
+  type IceGatherReport,
+  type SelectedIcePairDetails,
+  type TurnIceConfig,
   type VideoPeerPresence,
   type WebRtcSignalDoc,
 } from '../lib/webrtcService';
@@ -83,6 +88,7 @@ interface BuiltInVideoPanelProps {
 }
 
 type PeerConnectionHealth = 'connecting' | 'reconnecting' | 'connected' | 'disconnected' | 'failed';
+type SignalingStage = 'presence-only' | 'offer-sent' | 'offer-received' | 'answer-sent' | 'answer-received';
 
 interface RemoteTile {
   uid: string;
@@ -93,7 +99,12 @@ interface RemoteTile {
   camOff: boolean;
   audioOnly: boolean;
   connState: PeerConnectionHealth;
+  rawIceState?: string;
+  rawConnState?: string;
+  signalingStage?: SignalingStage;
+  gatherReport?: IceGatherReport;
   iceTransport?: IceCandidateType;
+  iceProtocol?: string;
   isRelayAttempt?: boolean;
   hasLiveAudioTrack?: boolean;
   hasLiveVideoTrack?: boolean;
@@ -244,13 +255,9 @@ function RemoteVideoTile({
           ? 'Connected'
           : 'Waiting for video frames...'
     : isFailed
-      ? hasCustomTurnConfig()
-        ? 'Could not connect audio/video on this network. Tap Reconnect to try again.'
-        : 'Direct mobile connection blocked and no active TURN relay server is configured. Tap Reconnect or add free TURN credentials (ExpressTURN / Turnix).'
+      ? 'Could not connect audio/video on this network. Tap Reconnect to try again.'
       : isReconnecting
-        ? tile.isRelayAttempt && hasCustomTurnConfig()
-          ? 'Reconnecting via relay server...'
-          : 'Connection dropped — reconnecting...'
+        ? 'Connection dropped — reconnecting...'
         : 'Connecting audio & video...';
 
   return (
@@ -375,6 +382,8 @@ export function BuiltInVideoPanel({
   const [endedNotice, setEndedNotice] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [showParticipantsBar, setShowParticipantsBar] = useState(isStaff);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [turnConfig, setTurnConfig] = useState<TurnIceConfig>(() => getCachedTurnIceConfig());
   const [localStreamVersion, setLocalStreamVersion] = useState(0);
 
   const [waitingPeers, setWaitingPeers] = useState<VideoPeerPresence[]>([]);
@@ -383,12 +392,16 @@ export function BuiltInVideoPanel({
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
+  const turnConfigRef = useRef<TurnIceConfig>(getCachedTurnIceConfig());
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const remoteStreamsRef = useRef<Map<string, MediaStream>>(new Map());
   const peerStatesRef = useRef<Map<string, PeerConnectionHealth>>(new Map());
   const peerMetaRef = useRef<Map<string, VideoPeerPresence>>(new Map());
   const peerModeRef = useRef<Map<string, 'all' | 'relay'>>(new Map());
   const iceTransportRef = useRef<Map<string, IceCandidateType>>(new Map());
+  const iceProtocolRef = useRef<Map<string, string>>(new Map());
+  const signalingStageRef = useRef<Map<string, SignalingStage>>(new Map());
+  const gatherReportRef = useRef<Map<string, IceGatherReport>>(new Map());
   const retryCountRef = useRef<Map<string, number>>(new Map());
   const retryTimerRef = useRef<Map<string, number>>(new Map());
   const watchdogTimerRef = useRef<Map<string, number>>(new Map());
@@ -434,6 +447,7 @@ export function BuiltInVideoPanel({
       const stream = remoteStreamsRef.current.get(uid) || null;
       const hasLiveAudioTrack = Boolean(stream?.getAudioTracks().some((t) => t.readyState === 'live'));
       const hasLiveVideoTrack = Boolean(stream?.getVideoTracks().some((t) => t.readyState === 'live'));
+      const pc = peersRef.current.get(uid);
       tiles.push({
         uid,
         name: meta.name,
@@ -443,7 +457,12 @@ export function BuiltInVideoPanel({
         camOff: meta.camOff,
         audioOnly: meta.audioOnly,
         connState: peerStatesRef.current.get(uid) || 'connecting',
+        rawIceState: pc?.iceConnectionState || 'none',
+        rawConnState: pc?.connectionState || 'none',
+        signalingStage: signalingStageRef.current.get(uid) || 'presence-only',
+        gatherReport: gatherReportRef.current.get(uid),
         iceTransport: iceTransportRef.current.get(uid) || 'unknown',
+        iceProtocol: iceProtocolRef.current.get(uid) || '',
         isRelayAttempt: peerModeRef.current.get(uid) === 'relay',
         hasLiveAudioTrack,
         hasLiveVideoTrack,
@@ -460,6 +479,19 @@ export function BuiltInVideoPanel({
     setRemoteTiles(tiles);
   }, [userId]);
 
+  const loadTurnConfig = useCallback(async (forceRefresh = false): Promise<TurnIceConfig> => {
+    const cfg = await fetchTurnIceConfig(forceRefresh);
+    turnConfigRef.current = cfg;
+    setTurnConfig(cfg);
+    return cfg;
+  }, []);
+
+  // Pre-fetch backend TURN configuration on mount so diagnostics & initial calls are ready immediately
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void loadTurnConfig(false);
+  }, [isAuthenticated, loadTurnConfig]);
+
   const closePeer = useCallback(
     (peerUid: string, preserveRetryState = false) => {
       clearPeerTimers(peerUid);
@@ -475,6 +507,9 @@ export function BuiltInVideoPanel({
       remoteStreamsRef.current.delete(peerUid);
       peerStatesRef.current.delete(peerUid);
       iceTransportRef.current.delete(peerUid);
+      iceProtocolRef.current.delete(peerUid);
+      signalingStageRef.current.delete(peerUid);
+      gatherReportRef.current.delete(peerUid);
       offeredToRef.current.delete(peerUid);
       makingOfferRef.current.delete(peerUid);
       if (!preserveRetryState) {
@@ -548,6 +583,7 @@ export function BuiltInVideoPanel({
       if (!inCallRef.current || makingOfferRef.current.has(peerUid)) return;
       makingOfferRef.current.add(peerUid);
       const isRelay = peerModeRef.current.get(peerUid) === 'relay';
+      const hasTurn = turnConfigRef.current.turnConfigured;
       try {
         const offer = await pc.createOffer({
           offerToReceiveAudio: true,
@@ -556,8 +592,9 @@ export function BuiltInVideoPanel({
         });
         if (!inCallRef.current || peersRef.current.get(peerUid) !== pc) return;
         await pc.setLocalDescription(offer);
-        const gatherTimeout = hasCustomTurnConfig() ? (isRelay ? 8500 : 7000) : 4500;
-        await waitForIceGathering(pc, gatherTimeout, isRelay && hasCustomTurnConfig());
+        const gatherTimeout = hasTurn ? (isRelay ? 8500 : 7000) : 3500;
+        const gatherReport = await waitForIceGathering(pc, gatherTimeout, isRelay && hasTurn, hasTurn);
+        gatherReportRef.current.set(peerUid, gatherReport);
         if (!inCallRef.current || peersRef.current.get(peerUid) !== pc) return;
         const finalSdp = pc.localDescription?.sdp || offer.sdp || '';
         await sendWebRtcSignal(roomId, {
@@ -568,6 +605,8 @@ export function BuiltInVideoPanel({
           type: 'offer',
           sdp: finalSdp,
         });
+        signalingStageRef.current.set(peerUid, 'offer-sent');
+        syncTiles();
       } catch (err) {
         console.error('Could not send offer:', err);
         offeredToRef.current.delete(peerUid);
@@ -575,7 +614,7 @@ export function BuiltInVideoPanel({
         makingOfferRef.current.delete(peerUid);
       }
     },
-    [roomId, userId, userName, userRole],
+    [roomId, syncTiles, userId, userName, userRole],
   );
 
   const scheduleRecoveryRef = useRef<(peerUid: string) => void>(() => {});
@@ -590,12 +629,14 @@ export function BuiltInVideoPanel({
         existing.ontrack = null;
         existing.close();
       }
-      const mode: 'all' | 'relay' = forceMode || peerModeRef.current.get(peerUid) || 'all';
+      const hasTurn = turnConfigRef.current.turnConfigured;
+      const requestedMode: 'all' | 'relay' = forceMode || peerModeRef.current.get(peerUid) || 'all';
+      const mode: 'all' | 'relay' = requestedMode === 'relay' && hasTurn ? 'relay' : 'all';
       peerModeRef.current.set(peerUid, mode);
       const gen = (peerGenRef.current.get(peerUid) || 0) + 1;
       peerGenRef.current.set(peerUid, gen);
 
-      const pc = new RTCPeerConnection(getRtcConfiguration(mode === 'relay'));
+      const pc = new RTCPeerConnection(buildRtcConfiguration(turnConfigRef.current, mode === 'relay'));
       attachLocalTracks(pc, isOffer);
 
       const remoteStream = new MediaStream();
@@ -611,10 +652,13 @@ export function BuiltInVideoPanel({
       };
 
       const checkTransport = () => {
-        void getSelectedIceCandidateType(pc).then((candType) => {
-          if (!isCurrentPc() || candType === 'unknown') return;
-          if (iceTransportRef.current.get(peerUid) !== candType) {
-            iceTransportRef.current.set(peerUid, candType);
+        void getSelectedIcePairDetails(pc).then((details: SelectedIcePairDetails) => {
+          if (!isCurrentPc() || details.type === 'unknown') return;
+          const prevType = iceTransportRef.current.get(peerUid);
+          const prevProto = iceProtocolRef.current.get(peerUid);
+          if (prevType !== details.type || prevProto !== details.protocol) {
+            iceTransportRef.current.set(peerUid, details.type);
+            iceProtocolRef.current.set(peerUid, details.protocol);
             syncTiles();
           }
         });
@@ -741,12 +785,8 @@ export function BuiltInVideoPanel({
 
       const attempt = prevAttempts + 1;
       retryCountRef.current.set(peerUid, attempt);
-      const useRelay = attempt >= 2 && hasCustomTurnConfig();
-      if (useRelay) {
-        peerModeRef.current.set(peerUid, 'relay');
-      } else {
-        peerModeRef.current.set(peerUid, 'all');
-      }
+      const useRelay = attempt >= 2 && turnConfigRef.current.turnConfigured;
+      peerModeRef.current.set(peerUid, useRelay ? 'relay' : 'all');
       peerStatesRef.current.set(peerUid, 'reconnecting');
       syncTiles();
 
@@ -859,13 +899,16 @@ export function BuiltInVideoPanel({
           }
 
           const isRelay = peerModeRef.current.get(sig.fromUid) === 'relay';
+          const hasTurn = turnConfigRef.current.turnConfigured;
+          signalingStageRef.current.set(sig.fromUid, 'offer-received');
           await pc.setRemoteDescription({type: 'offer', sdp: sig.sdp});
           attachLocalTracks(pc, false);
           const answer = await pc.createAnswer();
           if (!inCallRef.current || peersRef.current.get(sig.fromUid) !== pc) return;
           await pc.setLocalDescription(answer);
-          const gatherTimeout = hasCustomTurnConfig() ? (isRelay ? 8500 : 7000) : 4500;
-          await waitForIceGathering(pc, gatherTimeout, isRelay && hasCustomTurnConfig());
+          const gatherTimeout = hasTurn ? (isRelay ? 8500 : 7000) : 3500;
+          const gatherReport = await waitForIceGathering(pc, gatherTimeout, isRelay && hasTurn, hasTurn);
+          gatherReportRef.current.set(sig.fromUid, gatherReport);
           if (!inCallRef.current || peersRef.current.get(sig.fromUid) !== pc) return;
           const finalSdp = pc.localDescription?.sdp || answer.sdp || '';
           await sendWebRtcSignal(roomId, {
@@ -876,10 +919,14 @@ export function BuiltInVideoPanel({
             type: 'answer',
             sdp: finalSdp,
           });
+          signalingStageRef.current.set(sig.fromUid, 'answer-sent');
+          syncTiles();
         } else if (sig.type === 'answer' && sig.sdp) {
           const pc = peersRef.current.get(sig.fromUid);
           if (pc && pc.signalingState === 'have-local-offer') {
             await pc.setRemoteDescription({type: 'answer', sdp: sig.sdp});
+            signalingStageRef.current.set(sig.fromUid, 'answer-received');
+            syncTiles();
           }
         }
       } catch (err) {
@@ -888,7 +935,7 @@ export function BuiltInVideoPanel({
         void deleteWebRtcSignal(roomId, sig.id);
       }
     },
-    [attachLocalTracks, closePeer, createPeerConnection, roomId, userId, userName, userRole],
+    [attachLocalTracks, closePeer, createPeerConnection, roomId, syncTiles, userId, userName, userRole],
   );
 
   // Sync active participants in the live broadcast
@@ -1034,6 +1081,9 @@ export function BuiltInVideoPanel({
       peerStatesRef.current.clear();
       peerModeRef.current.clear();
       iceTransportRef.current.clear();
+      iceProtocolRef.current.clear();
+      signalingStageRef.current.clear();
+      gatherReportRef.current.clear();
       retryCountRef.current.clear();
       peerGenRef.current.clear();
       offeredToRef.current.clear();
@@ -1180,6 +1230,7 @@ export function BuiltInVideoPanel({
       inCallRef.current = true;
       setInCall(true);
 
+      await loadTurnConfig(false);
       await upsertVideoPeer(roomId, {
         uid: userId,
         name: userName,
@@ -1367,6 +1418,7 @@ export function BuiltInVideoPanel({
       inCallRef.current = true;
       setInCall(true);
 
+      await loadTurnConfig(false);
       await upsertVideoPeer(roomId, {
         uid: userId,
         name: userName,
@@ -1530,18 +1582,19 @@ export function BuiltInVideoPanel({
 
   const handleReconnect = () => {
     setErrorMsg('');
-    const customTurnReady = hasCustomTurnConfig();
-    peerMetaRef.current.forEach((peer) => {
-      if (peer.uid === userId) return;
-      if (watchOnlyRef.current && !isHostRole(peer.role) && !isBroadcastingPeer(peer)) return;
-      const wasRelay = peerModeRef.current.get(peer.uid) === 'relay';
-      const prevState = peerStatesRef.current.get(peer.uid);
-      const nextMode: 'all' | 'relay' =
-        customTurnReady && prevState === 'failed' && !wasRelay ? 'relay' : 'all';
-      closePeer(peer.uid, true);
-      retryCountRef.current.set(peer.uid, 0);
-      peerModeRef.current.set(peer.uid, nextMode);
-      void sendOfferTo(peer, nextMode);
+    void loadTurnConfig(true).then((cfg) => {
+      const turnReady = cfg.turnConfigured;
+      peerMetaRef.current.forEach((peer) => {
+        if (peer.uid === userId) return;
+        if (watchOnlyRef.current && !isHostRole(peer.role) && !isBroadcastingPeer(peer)) return;
+        const wasRelay = peerModeRef.current.get(peer.uid) === 'relay';
+        const prevState = peerStatesRef.current.get(peer.uid);
+        const nextMode: 'all' | 'relay' = turnReady && prevState === 'failed' && !wasRelay ? 'relay' : 'all';
+        closePeer(peer.uid, true);
+        retryCountRef.current.set(peer.uid, 0);
+        peerModeRef.current.set(peer.uid, nextMode);
+        void sendOfferTo(peer, nextMode);
+      });
     });
   };
 
@@ -1689,6 +1742,16 @@ export function BuiltInVideoPanel({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => setShowDiagnostics((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
+              showDiagnostics ? 'bg-[#0F4C3A] text-white' : 'text-white/90 bg-white/10 hover:bg-white/20'
+            }`}
+          >
+            <Activity className="w-3 h-3" />
+            Diagnostics
+          </button>
+          <button
+            type="button"
             onClick={handleCopyInvite}
             className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/90 bg-white/10 hover:bg-white/20 rounded cursor-pointer whitespace-nowrap"
           >
@@ -1706,15 +1769,95 @@ export function BuiltInVideoPanel({
         </div>
       </div>
 
+      {showDiagnostics && (
+        <div className="px-4 py-3 bg-[#09110E] border-b border-white/10 text-[11px] text-white/85 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold uppercase tracking-wide text-white/70">TURN Server:</span>
+              {turnConfig.turnConfigured ? (
+                <span className="px-1.5 py-0.5 rounded bg-[#0F4C3A] text-[#6CE9A6] font-semibold">
+                  Active ({turnConfig.provider})
+                </span>
+              ) : (
+                <span className="px-1.5 py-0.5 rounded bg-[#7A271A] text-[#FDA29B] font-semibold">
+                  Not Configured (STUN Only)
+                </span>
+              )}
+              {turnConfig.turnConfigured && (
+                <span className="text-white/65">
+                  UDP: {turnConfig.transports.udp ? 'Yes' : 'No'} · TCP: {turnConfig.transports.tcp ? 'Yes' : 'No'} · TLS:{' '}
+                  {turnConfig.transports.tls ? 'Yes' : 'No'}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleReconnect}
+              className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-white/10 hover:bg-white/20 text-white rounded cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              Refresh TURN &amp; Reconnect
+            </button>
+          </div>
+          {!turnConfig.turnConfigured && turnConfig.message && (
+            <p className="text-[#FDA29B]/90">{turnConfig.message}</p>
+          )}
+          <div className="border-t border-white/10 pt-2 space-y-1.5">
+            <p className="font-semibold uppercase tracking-wide text-white/60">
+              Signaling vs Media Status ({remoteTiles.length} peer{remoteTiles.length === 1 ? '' : 's'})
+            </p>
+            {remoteTiles.length === 0 ? (
+              <p className="text-white/55">No other participants are currently in this video room.</p>
+            ) : (
+              remoteTiles.map((t) => {
+                const route =
+                  t.connState === 'connected'
+                    ? `${t.iceTransport === 'relay' ? 'Relay' : 'Direct'}${t.iceProtocol ? ` (${t.iceProtocol.toUpperCase()})` : ''}`
+                    : 'Not established';
+                const gatherSummary = t.gatherReport
+                  ? `host:${t.gatherReport.host} srflx:${t.gatherReport.srflx} relay:${t.gatherReport.relay}${t.gatherReport.relayProtocols.length ? ` [${t.gatherReport.relayProtocols.join('/')}]` : ''}`
+                  : 'pending';
+                const signalingOk = t.signalingStage === 'answer-received' || t.signalingStage === 'answer-sent';
+                const mediaOk = t.connState === 'connected';
+                return (
+                  <div
+                    key={t.uid}
+                    className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-white/5 border border-white/10"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-white">{t.name}</span>
+                        <span className={signalingOk ? 'text-[#6CE9A6]' : 'text-[#FEC84B]'}>
+                          Signaling: {t.signalingStage || 'presence-only'}
+                        </span>
+                        <span className={mediaOk ? 'text-[#6CE9A6]' : 'text-[#FDA29B]'}>
+                          Media: {mediaOk ? `Connected (${route})` : `${t.rawIceState || t.connState}`}
+                        </span>
+                      </div>
+                      <p className="text-white/55">
+                        Candidates: {gatherSummary} · Tracks: audio {t.hasLiveAudioTrack ? 'live' : 'none'}, video{' '}
+                        {t.hasLiveVideoTrack ? 'live' : 'none'}
+                      </p>
+                    </div>
+                    {!mediaOk && signalingOk && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#7A271A]/70 text-[#FDA29B] text-[10px] font-semibold">
+                        Signaling OK · Media Blocked
+                      </span>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
       {inCall && failedCount > 0 && connectedCount === 0 && (
         <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#912018] flex flex-wrap items-center justify-between gap-2">
           <span>
-            {hasCustomTurnConfig()
-              ? 'Audio/video could not connect after automatic direct and relay retries.'
-              : 'Mobile network blocked direct audio/video, and anonymous public OpenRelay TURN is currently unavailable/restricted.'}
-            {isStaff && !hasCustomTurnConfig()
-              ? ' Add free TURN credentials from ExpressTURN or Turnix (no credit card) in GitHub Secrets so LTE/mobile phones can relay reliably.'
-              : ''}
+            {turnConfig.turnConfigured
+              ? 'Audio/video could not connect after direct and TURN relay retries. Open Diagnostics to check candidate gathering.'
+              : 'Signaling works, but mobile media could not connect without a server-side TURN relay. Open Diagnostics for details.'}
           </span>
           <button
             type="button"

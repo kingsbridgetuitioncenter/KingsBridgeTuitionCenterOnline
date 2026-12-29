@@ -37,105 +37,174 @@ export interface WebRtcSignalDoc {
 
 export type IceCandidateType = 'relay' | 'srflx' | 'prflx' | 'host' | 'unknown';
 
+export interface TurnIceConfig {
+  iceServers: RTCIceServer[];
+  turnConfigured: boolean;
+  provider: 'cloudflare' | 'metered' | 'custom' | 'none';
+  transports: {udp: boolean; tcp: boolean; tls: boolean};
+  fetchedAt: number;
+  expiresAt: number;
+  source: 'api' | 'fallback-stun';
+  message?: string;
+}
+
+export interface SelectedIcePairDetails {
+  type: IceCandidateType;
+  protocol: string;
+  localType: string;
+  remoteType: string;
+}
+
+export interface IceGatherReport {
+  host: number;
+  srflx: number;
+  relay: number;
+  relayProtocols: string[];
+  timedOut: boolean;
+}
+
 const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
   {urls: 'stun:stun.l.google.com:19302'},
   {urls: 'stun:stun1.l.google.com:19302'},
+  {urls: 'stun:stun.l.google.com:5349'},
   {urls: 'stun:stun.cloudflare.com:3478'},
 ];
 
-// Temporary shared public OpenRelay fallback used ONLY when dedicated VITE_TURN_* env vars
-// are not configured. Public OpenRelay servers are rate-limited and often congested/blocked
-// on mobile carrier CGNAT networks (MTN, Airtel, Zamtel). Configure dedicated TURN credentials
-// (e.g. Metered.ca or Cloudflare TURN) via VITE_TURN_URLS, VITE_TURN_USERNAME, VITE_TURN_CREDENTIAL.
-const FALLBACK_PUBLIC_TURN_SERVERS: RTCIceServer[] = [
-  {urls: 'stun:openrelay.metered.ca:80'},
-  {
-    urls: 'turn:openrelay.metered.ca:80',
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
-  {
-    urls: 'turn:openrelay.metered.ca:443',
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
-  {
-    urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
-  {
-    urls: 'turns:openrelay.metered.ca:443?transport=tcp',
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
-];
+let cachedTurnConfig: TurnIceConfig | null = null;
+let inflightTurnFetch: Promise<TurnIceConfig> | null = null;
 
-function getEnvString(key: 'VITE_TURN_URLS' | 'VITE_TURN_USERNAME' | 'VITE_TURN_CREDENTIAL'): string {
-  const raw = import.meta.env[key];
-  return typeof raw === 'string' ? raw.trim() : '';
-}
-
-function getConfiguredTurnServers(): RTCIceServer[] {
-  const rawUrls = getEnvString('VITE_TURN_URLS');
-  if (!rawUrls) return [];
-  const urls = rawUrls
-    .split(',')
-    .map((u) => u.trim())
-    .filter(Boolean);
-  if (urls.length === 0) return [];
-
-  const username = getEnvString('VITE_TURN_USERNAME');
-  const credential = getEnvString('VITE_TURN_CREDENTIAL');
-  const servers: RTCIceServer[] = [];
-
-  for (const rawUrl of urls) {
-    const url = rawUrl.trim();
-    if (!url) continue;
-    if (url.startsWith('stun:') || url.startsWith('stuns:')) {
-      servers.push({urls: url});
-    } else if (url.startsWith('turn:') || url.startsWith('turns:')) {
-      if (username && credential) {
-        servers.push({urls: url, username, credential});
-      }
-    } else if (username && credential) {
-      // If user pasted a bare host:port (e.g. free.expressturn.com:3478), configure both UDP and TCP
-      servers.push({urls: `turn:${url}`, username, credential});
-      if (!url.includes('transport=')) {
-        servers.push({urls: `turn:${url}?transport=tcp`, username, credential});
-      }
+function resolveTurnApiUrl(): string {
+  const custom = import.meta.env.VITE_TURN_API_URL;
+  if (typeof custom === 'string' && custom.trim()) {
+    const trimmed = custom.trim();
+    if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) {
+      return trimmed;
     }
   }
-  return servers;
+  return '/api/turn-credentials';
 }
 
-export function hasCustomTurnConfig(): boolean {
-  return getConfiguredTurnServers().some((server) => {
-    const u = Array.isArray(server.urls) ? server.urls[0] || '' : server.urls;
-    return u.startsWith('turn:') || u.startsWith('turns:');
-  });
+function makeStunFallbackConfig(message: string): TurnIceConfig {
+  const now = Date.now();
+  return {
+    iceServers: DEFAULT_STUN_SERVERS,
+    turnConfigured: false,
+    provider: 'none',
+    transports: {udp: false, tcp: false, tls: false},
+    fetchedAt: now,
+    expiresAt: now + 60_000,
+    source: 'fallback-stun',
+    message,
+  };
 }
 
-export function getRtcConfiguration(relayOnly = false): RTCConfiguration {
-  const customTurn = getConfiguredTurnServers();
-  const hasCustomTurn = customTurn.some((server) => {
-    const u = Array.isArray(server.urls) ? server.urls[0] || '' : server.urls;
-    return u.startsWith('turn:') || u.startsWith('turns:');
-  });
-  // Only force strict relay-only mode when dedicated TURN credentials are configured.
-  // Anonymous public OpenRelay frequently rejects/times out, so forcing relay-only without
-  // a working TURN server drops ALL candidates (even STUN/direct ones that might succeed).
-  const enforceRelayOnly = relayOnly && hasCustomTurn;
-  const iceServers: RTCIceServer[] = [
-    ...(enforceRelayOnly ? [] : DEFAULT_STUN_SERVERS),
-    ...(customTurn.length > 0 ? customTurn : FALLBACK_PUBLIC_TURN_SERVERS),
-  ];
+export function getCachedTurnIceConfig(): TurnIceConfig {
+  if (cachedTurnConfig && Date.now() < cachedTurnConfig.expiresAt) {
+    return cachedTurnConfig;
+  }
+  return makeStunFallbackConfig('TURN configuration has not been fetched yet.');
+}
+
+export async function fetchTurnIceConfig(forceRefresh = false): Promise<TurnIceConfig> {
+  const now = Date.now();
+  if (!forceRefresh && cachedTurnConfig && now < cachedTurnConfig.expiresAt - 60_000) {
+    return cachedTurnConfig;
+  }
+  if (!forceRefresh && inflightTurnFetch) {
+    return inflightTurnFetch;
+  }
+
+  const promise = (async () => {
+    const url = resolveTurnApiUrl();
+    try {
+      const resp = await fetch(url, {
+        method: 'GET',
+        headers: {Accept: 'application/json'},
+        cache: 'no-store',
+      });
+      if (!resp.ok) {
+        const cfg = makeStunFallbackConfig(
+          resp.status === 404
+            ? 'No backend TURN endpoint found at /api/turn-credentials (static hosting).'
+            : `TURN endpoint returned HTTP ${resp.status}.`,
+        );
+        cachedTurnConfig = cfg;
+        return cfg;
+      }
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const cfg = makeStunFallbackConfig(
+          'No backend TURN endpoint available (received HTML instead of JSON).',
+        );
+        cachedTurnConfig = cfg;
+        return cfg;
+      }
+      const data = (await resp.json()) as {
+        iceServers?: RTCIceServer[];
+        turnConfigured?: boolean;
+        provider?: 'cloudflare' | 'metered' | 'custom' | 'none';
+        transports?: {udp?: boolean; tcp?: boolean; tls?: boolean};
+        expiresInSeconds?: number;
+        message?: string;
+      };
+      const iceServers = Array.isArray(data.iceServers) && data.iceServers.length > 0
+        ? data.iceServers
+        : DEFAULT_STUN_SERVERS;
+      const ttlMs = Math.max(60, Number(data.expiresInSeconds || 0)) * 1000;
+      const fetchedAt = Date.now();
+      const cfg: TurnIceConfig = {
+        iceServers,
+        turnConfigured: Boolean(data.turnConfigured),
+        provider: data.provider || 'none',
+        transports: {
+          udp: Boolean(data.transports?.udp),
+          tcp: Boolean(data.transports?.tcp),
+          tls: Boolean(data.transports?.tls),
+        },
+        fetchedAt,
+        expiresAt: fetchedAt + (data.turnConfigured ? Math.min(ttlMs, 12 * 3600 * 1000) : 60_000),
+        source: 'api',
+        message: data.message,
+      };
+      cachedTurnConfig = cfg;
+      return cfg;
+    } catch {
+      const cfg = makeStunFallbackConfig(
+        'Could not reach backend /api/turn-credentials endpoint. Using STUN-only direct connection.',
+      );
+      cachedTurnConfig = cfg;
+      return cfg;
+    } finally {
+      inflightTurnFetch = null;
+    }
+  })();
+
+  inflightTurnFetch = promise;
+  return promise;
+}
+
+export function buildRtcConfiguration(config: TurnIceConfig, relayOnly = false): RTCConfiguration {
+  const enforceRelay = relayOnly && config.turnConfigured;
+  const iceServers = enforceRelay
+    ? config.iceServers.filter((s) => {
+        const list = Array.isArray(s.urls) ? s.urls : [s.urls];
+        return list.some((u) => /^turns?:/i.test(String(u)));
+      })
+    : config.iceServers;
 
   return {
     iceCandidatePoolSize: 4,
-    iceTransportPolicy: enforceRelayOnly ? 'relay' : 'all',
-    iceServers,
+    iceTransportPolicy: enforceRelay ? 'relay' : 'all',
+    iceServers: iceServers.length > 0 ? iceServers : DEFAULT_STUN_SERVERS,
   };
+}
+
+export function hasCustomTurnConfig(): boolean {
+  return Boolean(cachedTurnConfig?.turnConfigured);
+}
+
+export function getRtcConfiguration(relayOnly = false): RTCConfiguration {
+  return buildRtcConfiguration(getCachedTurnIceConfig(), relayOnly);
 }
 
 export function sdpHasRelayCandidate(sdp: string): boolean {
@@ -148,18 +217,23 @@ export function sdpHasAnyCandidate(sdp: string): boolean {
 
 export const ICE_SERVERS: RTCConfiguration = getRtcConfiguration(false);
 
-export async function getSelectedIceCandidateType(pc: RTCPeerConnection): Promise<IceCandidateType> {
+export async function getSelectedIcePairDetails(pc: RTCPeerConnection): Promise<SelectedIcePairDetails> {
+  const empty: SelectedIcePairDetails = {type: 'unknown', protocol: '', localType: '', remoteType: ''};
   try {
     const stats = await pc.getStats();
     type PairReport = {localCandidateId?: string; remoteCandidateId?: string; nominated?: boolean; state?: string};
+    type CandidateInfo = {candidateType: string; protocol: string};
     let activePair: PairReport | undefined;
-    const candidates = new Map<string, string>();
+    const candidates = new Map<string, CandidateInfo>();
 
     stats.forEach((report) => {
       if (report.type === 'local-candidate' || report.type === 'remote-candidate') {
-        const candidateType = (report as {candidateType?: string}).candidateType;
-        if (candidateType) {
-          candidates.set(report.id, candidateType);
+        const r = report as {candidateType?: string; protocol?: string; relayProtocol?: string};
+        if (r.candidateType) {
+          candidates.set(report.id, {
+            candidateType: r.candidateType,
+            protocol: r.relayProtocol || r.protocol || '',
+          });
         }
       } else if (report.type === 'candidate-pair') {
         const pair = report as PairReport;
@@ -178,17 +252,27 @@ export async function getSelectedIceCandidateType(pc: RTCPeerConnection): Promis
     });
 
     const chosen: PairReport | undefined = activePair;
-    if (!chosen) return 'unknown';
-    const localType = chosen.localCandidateId ? candidates.get(chosen.localCandidateId) : undefined;
-    const remoteType = chosen.remoteCandidateId ? candidates.get(chosen.remoteCandidateId) : undefined;
-    if (localType === 'relay' || remoteType === 'relay') return 'relay';
-    if (localType === 'srflx' || remoteType === 'srflx') return 'srflx';
-    if (localType === 'prflx' || remoteType === 'prflx') return 'prflx';
-    if (localType === 'host' || remoteType === 'host') return 'host';
-    return 'unknown';
+    if (!chosen) return empty;
+    const localInfo = chosen.localCandidateId ? candidates.get(chosen.localCandidateId) : undefined;
+    const remoteInfo = chosen.remoteCandidateId ? candidates.get(chosen.remoteCandidateId) : undefined;
+    const localType = localInfo?.candidateType || '';
+    const remoteType = remoteInfo?.candidateType || '';
+    const protocol = localInfo?.protocol || remoteInfo?.protocol || '';
+
+    let type: IceCandidateType = 'unknown';
+    if (localType === 'relay' || remoteType === 'relay') type = 'relay';
+    else if (localType === 'srflx' || remoteType === 'srflx') type = 'srflx';
+    else if (localType === 'prflx' || remoteType === 'prflx') type = 'prflx';
+    else if (localType === 'host' || remoteType === 'host') type = 'host';
+    return {type, protocol, localType, remoteType};
   } catch {
-    return 'unknown';
+    return empty;
   }
+}
+
+export async function getSelectedIceCandidateType(pc: RTCPeerConnection): Promise<IceCandidateType> {
+  const details = await getSelectedIcePairDetails(pc);
+  return details.type;
 }
 
 function tsToMillis(raw: unknown): number {
@@ -329,47 +413,58 @@ export function waitForIceGathering(
   pc: RTCPeerConnection,
   timeoutMs = 7000,
   preferRelay = false,
-): Promise<void> {
+  expectRelay = false,
+): Promise<IceGatherReport> {
+  const report: IceGatherReport = {host: 0, srflx: 0, relay: 0, relayProtocols: [], timedOut: false};
   if (pc.iceGatheringState === 'complete') {
-    return Promise.resolve();
+    const sdp = pc.localDescription?.sdp || '';
+    report.host = (sdp.match(/\styp\s+host\b/gi) || []).length;
+    report.srflx = (sdp.match(/\styp\s+srflx\b/gi) || []).length;
+    report.relay = (sdp.match(/\styp\s+relay\b/gi) || []).length;
+    return Promise.resolve(report);
   }
   return new Promise((resolve) => {
     let settled = false;
-    let hasRelay = false;
-    let hasSrflx = false;
     let graceTimer: number | null = null;
-    const finish = () => {
+    const protoSet = new Set<string>();
+    const finish = (timedOut = false) => {
       if (settled) return;
       settled = true;
+      report.timedOut = timedOut;
+      report.relayProtocols = Array.from(protoSet);
       pc.removeEventListener('icegatheringstatechange', onState);
       pc.removeEventListener('icecandidate', onCandidate);
       window.clearTimeout(timer);
       if (graceTimer !== null) window.clearTimeout(graceTimer);
-      resolve();
+      resolve(report);
     };
     const onState = () => {
-      if (pc.iceGatheringState === 'complete') finish();
+      if (pc.iceGatheringState === 'complete') finish(false);
     };
     const onCandidate = (event: RTCPeerConnectionIceEvent) => {
       if (!event.candidate) {
-        finish();
+        finish(false);
         return;
       }
       const candStr = event.candidate.candidate || '';
       if (candStr.includes(' typ relay ')) {
-        // Relay candidate gathered — short grace to include backup TCP/TLS relay then proceed immediately
-        hasRelay = true;
+        report.relay += 1;
+        const parts = candStr.split(/\s+/);
+        if (parts[2]) protoSet.add(parts[2].toLowerCase());
         if (graceTimer !== null) window.clearTimeout(graceTimer);
-        graceTimer = window.setTimeout(finish, 500);
-      } else if (!preferRelay && !hasRelay && !hasSrflx && candStr.includes(' typ srflx ')) {
-        // On 3G/4G mobile data, TURN allocation often takes 2–6s after STUN srflx arrives.
-        // Wait up to 4.5s more (capped by timeoutMs) so relay candidates actually make it into the SDP.
-        hasSrflx = true;
-        if (graceTimer !== null) window.clearTimeout(graceTimer);
-        graceTimer = window.setTimeout(finish, 4500);
+        graceTimer = window.setTimeout(() => finish(false), 600);
+      } else if (candStr.includes(' typ srflx ')) {
+        report.srflx += 1;
+        if (!preferRelay && report.relay === 0 && report.srflx === 1) {
+          if (graceTimer !== null) window.clearTimeout(graceTimer);
+          // Give TURN time to allocate when TURN is configured; finish fast when STUN-only
+          graceTimer = window.setTimeout(() => finish(false), expectRelay ? 4500 : 600);
+        }
+      } else if (candStr.includes(' typ host ')) {
+        report.host += 1;
       }
     };
-    const timer = window.setTimeout(finish, timeoutMs);
+    const timer = window.setTimeout(() => finish(true), timeoutMs);
     pc.addEventListener('icegatheringstatechange', onState);
     pc.addEventListener('icecandidate', onCandidate);
   });

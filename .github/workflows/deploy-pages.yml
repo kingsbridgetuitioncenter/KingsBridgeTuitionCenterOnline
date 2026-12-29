@@ -45,9 +45,6 @@ jobs:
       - name: Build site
         env:
           VITE_BASE_PATH: ${{ steps.base.outputs.path }}
-          VITE_TURN_URLS: ${{ secrets.VITE_TURN_URLS }}
-          VITE_TURN_USERNAME: ${{ secrets.VITE_TURN_USERNAME }}
-          VITE_TURN_CREDENTIAL: ${{ secrets.VITE_TURN_CREDENTIAL }}
         run: |
           npm run build
           cp dist/index.html dist/404.html

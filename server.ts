@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
@@ -142,6 +143,234 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({status: 'ok', activeRooms: rooms.size});
+  });
+
+  // In-memory rate limiter for TURN credential requests (per IP, 20 req/min)
+  const turnRateBuckets = new Map<string, {count: number; resetAt: number}>();
+  const TURN_RATE_LIMIT = 20;
+  const TURN_RATE_WINDOW_MS = 60_000;
+
+  const DEFAULT_STUN_SERVERS = [
+    {urls: 'stun:stun.l.google.com:19302'},
+    {urls: 'stun:stun1.l.google.com:19302'},
+    {urls: 'stun:stun.cloudflare.com:3478'},
+  ];
+
+  const defaultAllowedOrigins = new Set([
+    'https://kingsbridgetuitioncenter.github.io',
+  ]);
+  const envOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  envOrigins.forEach((o) => defaultAllowedOrigins.add(o));
+
+  const isAllowedTurnOrigin = (req: express.Request): string | null => {
+    const origin = req.headers.origin;
+    if (!origin) return null; // Same-origin or non-CORS request
+    const normalized = origin.replace(/\/+$/, '');
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim();
+    if (host && (normalized === `https://${host}` || normalized === `http://${host}`)) {
+      return normalized;
+    }
+    if (defaultAllowedOrigins.has(normalized)) {
+      return normalized;
+    }
+    return '';
+  };
+
+  const inspectTransports = (servers: Array<{urls: string | string[]}>) => {
+    let udp = false;
+    let tcp = false;
+    let tls = false;
+    for (const s of servers) {
+      const list = Array.isArray(s.urls) ? s.urls : [s.urls];
+      for (const raw of list) {
+        const u = String(raw || '').toLowerCase();
+        if (u.startsWith('turns:')) {
+          tls = true;
+        } else if (u.startsWith('turn:')) {
+          if (u.includes('transport=tcp')) tcp = true;
+          else if (u.includes('transport=udp')) udp = true;
+          else {
+            udp = true;
+          }
+        }
+      }
+    }
+    return {udp, tcp, tls};
+  };
+
+  const checkTurnRateLimit = (ip: string): boolean => {
+    const now = Date.now();
+    // Periodically prune expired buckets
+    if (turnRateBuckets.size > 500) {
+      for (const [k, v] of turnRateBuckets.entries()) {
+        if (v.resetAt <= now) turnRateBuckets.delete(k);
+      }
+    }
+    const existing = turnRateBuckets.get(ip);
+    if (!existing || existing.resetAt <= now) {
+      turnRateBuckets.set(ip, {count: 1, resetAt: now + TURN_RATE_WINDOW_MS});
+      return true;
+    }
+    if (existing.count >= TURN_RATE_LIMIT) return false;
+    existing.count += 1;
+    return true;
+  };
+
+  app.options('/api/turn-credentials', (req, res) => {
+    const allowedOrigin = isAllowedTurnOrigin(req);
+    if (allowedOrigin === '') {
+      res.status(403).end();
+      return;
+    }
+    if (allowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+    res.status(204).end();
+  });
+
+  app.get('/api/turn-credentials', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const allowedOrigin = isAllowedTurnOrigin(req);
+    if (allowedOrigin === '') {
+      res.status(403).json({error: 'Origin not allowed'});
+      return;
+    }
+    if (allowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Vary', 'Origin');
+    }
+
+    const clientIp = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
+      .toString()
+      .split(',')[0]
+      .trim();
+    if (!checkTurnRateLimit(clientIp)) {
+      res.status(429).json({error: 'Too many requests. Please wait a minute and retry.'});
+      return;
+    }
+
+    // Provider 1 (Recommended): Cloudflare Realtime TURN short-lived ephemeral credentials
+    const cfKeyId = (process.env.CLOUDFLARE_TURN_KEY_ID || '').trim();
+    const cfApiToken = (process.env.CLOUDFLARE_TURN_API_TOKEN || '').trim();
+    if (cfKeyId && cfApiToken && /^[a-zA-Z0-9-]+$/.test(cfKeyId)) {
+      try {
+        const cfResp = await fetch(
+          `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfKeyId)}/credentials/generate`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${cfApiToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ttl: 86400}),
+          },
+        );
+        if (cfResp.ok) {
+          const payload = (await cfResp.json()) as {
+            iceServers?: {urls: string | string[]; username?: string; credential?: string} | Array<{urls: string | string[]; username?: string; credential?: string}>;
+          };
+          const cfServers = Array.isArray(payload.iceServers)
+            ? payload.iceServers
+            : payload.iceServers
+              ? [payload.iceServers]
+              : [];
+          const merged = [...DEFAULT_STUN_SERVERS, ...cfServers];
+          const transports = inspectTransports(cfServers);
+          if (transports.udp || transports.tcp || transports.tls) {
+            res.json({
+              iceServers: merged,
+              turnConfigured: true,
+              provider: 'cloudflare',
+              transports,
+              expiresInSeconds: 86400,
+            });
+            return;
+          }
+        } else {
+          console.error(`Cloudflare TURN credential request returned HTTP ${cfResp.status}`);
+        }
+      } catch (err) {
+        console.error('Cloudflare TURN credential fetch failed:', err instanceof Error ? err.message : 'unknown error');
+      }
+    }
+
+    // Provider 2: Metered TURN ephemeral credentials API
+    const meteredDomain = (process.env.METERED_APP_DOMAIN || '').trim().toLowerCase();
+    const meteredApiKey = (process.env.METERED_API_KEY || '').trim();
+    if (
+      meteredDomain &&
+      meteredApiKey &&
+      /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(metered\.live|metered\.ca)$/.test(meteredDomain)
+    ) {
+      try {
+        const meteredUrl = `https://${meteredDomain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(meteredApiKey)}`;
+        const mResp = await fetch(meteredUrl);
+        if (mResp.ok) {
+          const mServers = (await mResp.json()) as Array<{urls: string | string[]; username?: string; credential?: string}>;
+          if (Array.isArray(mServers) && mServers.length > 0) {
+            const transports = inspectTransports(mServers);
+            if (transports.udp || transports.tcp || transports.tls) {
+              res.json({
+                iceServers: [...DEFAULT_STUN_SERVERS, ...mServers],
+                turnConfigured: true,
+                provider: 'metered',
+                transports,
+                expiresInSeconds: 3600,
+              });
+              return;
+            }
+          }
+        } else {
+          console.error(`Metered TURN credential request returned HTTP ${mResp.status}`);
+        }
+      } catch (err) {
+        console.error('Metered TURN credential fetch failed:', err instanceof Error ? err.message : 'unknown error');
+      }
+    }
+
+    // Provider 3: Custom static TURN server configured ONLY in server-side env vars
+    const rawTurnUrls = (process.env.TURN_URLS || '').trim();
+    const turnUsername = (process.env.TURN_USERNAME || '').trim();
+    const turnCredential = (process.env.TURN_CREDENTIAL || '').trim();
+    if (rawTurnUrls && turnUsername && turnCredential) {
+      const turnServers: Array<{urls: string; username?: string; credential?: string}> = [];
+      for (const rawEntry of rawTurnUrls.split(',')) {
+        const entry = rawEntry.trim();
+        if (!entry) continue;
+        if (entry.startsWith('stun:') || entry.startsWith('stuns:')) {
+          turnServers.push({urls: entry});
+        } else if (entry.startsWith('turn:') || entry.startsWith('turns:')) {
+          turnServers.push({urls: entry, username: turnUsername, credential: turnCredential});
+        }
+      }
+      const transports = inspectTransports(turnServers);
+      if (transports.udp || transports.tcp || transports.tls) {
+        res.json({
+          iceServers: [...DEFAULT_STUN_SERVERS, ...turnServers],
+          turnConfigured: true,
+          provider: 'custom',
+          transports,
+          expiresInSeconds: 3600,
+        });
+        return;
+      }
+    }
+
+    // Fallback: STUN-only when no server-side TURN credentials have been configured yet
+    res.json({
+      iceServers: DEFAULT_STUN_SERVERS,
+      turnConfigured: false,
+      provider: 'none',
+      transports: {udp: false, tcp: false, tls: false},
+      expiresInSeconds: 0,
+      message: 'No dedicated TURN credentials are configured on the server yet.',
+    });
   });
 
   app.get('/api/classroom/rooms', (_req, res) => {
