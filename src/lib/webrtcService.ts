@@ -40,7 +40,7 @@ export type IceCandidateType = 'relay' | 'srflx' | 'prflx' | 'host' | 'unknown';
 export interface TurnIceConfig {
   iceServers: RTCIceServer[];
   turnConfigured: boolean;
-  provider: 'cloudflare' | 'metered' | 'custom' | 'none';
+  provider: 'metered' | 'custom' | 'none';
   transports: {udp: boolean; tcp: boolean; tls: boolean};
   fetchedAt: number;
   expiresAt: number;
@@ -67,20 +67,12 @@ const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
   {urls: 'stun:stun.l.google.com:19302'},
   {urls: 'stun:stun1.l.google.com:19302'},
   {urls: 'stun:stun.l.google.com:5349'},
-  {urls: 'stun:stun.cloudflare.com:3478'},
 ];
 
 let cachedTurnConfig: TurnIceConfig | null = null;
 let inflightTurnFetch: Promise<TurnIceConfig> | null = null;
 
 function resolveTurnApiUrl(): string {
-  const custom = import.meta.env.VITE_TURN_API_URL;
-  if (typeof custom === 'string' && custom.trim()) {
-    const trimmed = custom.trim();
-    if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) {
-      return trimmed;
-    }
-  }
   return '/api/turn-credentials';
 }
 
@@ -142,7 +134,7 @@ export async function fetchTurnIceConfig(forceRefresh = false): Promise<TurnIceC
       const data = (await resp.json()) as {
         iceServers?: RTCIceServer[];
         turnConfigured?: boolean;
-        provider?: 'cloudflare' | 'metered' | 'custom' | 'none';
+        provider?: 'metered' | 'custom' | 'none';
         transports?: {udp?: boolean; tcp?: boolean; tls?: boolean};
         expiresInSeconds?: number;
         message?: string;
