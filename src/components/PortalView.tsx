@@ -3128,7 +3128,7 @@ export function PortalView({
                       <option value="In-Center">In-Center</option>
                     </select>
                     <select value={sessProvider} onChange={(e) => setSessProvider(e.target.value as MeetingProvider)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
-                      <option value="Jitsi Built-In">Jitsi Built-In</option>
+                      <option value="Jitsi Built-In">Built-In Live Video</option>
                       <option value="Zoom">Zoom</option>
                       <option value="Google Meet">Google Meet</option>
                     </select>

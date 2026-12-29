@@ -497,7 +497,7 @@ export function PublicView({
                   <span className="font-mono text-xs text-[#9C7125] pt-0.5 tabular-nums">01.</span>
                   <div>
                     <h3 className="text-sm font-semibold text-[#13201B]">One-Click Live Video Room</h3>
-                    <p className="text-sm text-[#52605A] mt-0.5">Launch an embedded Jitsi room immediately or connect your center&apos;s Zoom and Google Meet links.</p>
+                    <p className="text-sm text-[#52605A] mt-0.5">Launch a built-in live video room immediately or connect your center&apos;s Zoom and Google Meet links.</p>
                   </div>
                 </div>
                 <div className="py-4 flex gap-4">
