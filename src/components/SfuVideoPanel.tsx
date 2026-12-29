@@ -1,0 +1,1979 @@
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {
+  Activity,
+  Camera,
+  CameraOff,
+  Check,
+  Copy,
+  Eye,
+  Hand,
+  Maximize2,
+  Mic,
+  MicOff,
+  MonitorUp,
+  PhoneOff,
+  Radio,
+  RefreshCw,
+  SwitchCamera,
+  UserX,
+  Users,
+  Video,
+  VideoOff,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {buildWhatsAppUrl} from '../lib/catalog';
+import type {VideoCallState} from './BuiltInVideoPanel';
+import {
+  SfuApiError,
+  SfuSessionQueue,
+  closeSfuTracks,
+  createSfuSession,
+  fetchSfuParticipants,
+  fetchSfuPublishedTracks,
+  getSfuWorkerUrl,
+  joinSfuRoom,
+  leaveSfuRoom,
+  makeTrackName,
+  publishSfuTracks,
+  registerSfuRoom,
+  renegotiateSfuSession,
+  subscribeSfuTracks,
+  waitForLocalIceGathering,
+  type SfuParticipant,
+  type SfuPublishedTrack,
+  type SfuTrackKind,
+  type SfuTrackPurpose,
+} from '../lib/sfuService';
+
+interface ClassroomModerationParticipant {
+  userId: string;
+  name: string;
+  role: string;
+  handRaised: boolean;
+  canSpeak?: boolean;
+  forceMuted?: boolean;
+}
+
+export interface SfuVideoPanelProps {
+  roomId: string;
+  subject: string;
+  courseTitle: string;
+  userId: string;
+  userName: string;
+  userRole: string;
+  isStaff?: boolean;
+  isAdmin?: boolean;
+  isAuthenticated: boolean;
+  onCallStateChange?: (state: VideoCallState) => void;
+  onStartLiveClass?: () => Promise<void> | void;
+  onEndLiveClass?: () => Promise<void> | void;
+  onSignIn?: () => void;
+  handRaised?: boolean;
+  onToggleHand?: () => void;
+  canSpeakByTutor?: boolean;
+  forceMutedByTutor?: boolean;
+  removedByTutor?: boolean;
+  moderationParticipants?: ClassroomModerationParticipant[];
+  onAllowSpeak?: (targetUid: string, allow: boolean) => Promise<void> | void;
+  onAllowCamera?: (targetUid: string, allowCamera: boolean) => Promise<void> | void;
+  onMuteParticipant?: (targetUid: string) => Promise<void> | void;
+  onRemoveParticipant?: (targetUid: string) => Promise<void> | void;
+}
+
+interface PublishedLocalTrack {
+  purpose: SfuTrackPurpose;
+  kind: SfuTrackKind;
+  mid: string;
+  trackName: string;
+  track: MediaStreamTrack;
+  transceiver: RTCRtpTransceiver;
+}
+
+interface SubscribedRemoteMeta {
+  key: string; // `${sessionId}:${trackName}`
+  tileKey: string; // `${ownerUid}` or `${ownerUid}:screen`
+  ownerUid: string;
+  ownerName: string;
+  ownerRole: string;
+  sessionId: string;
+  trackName: string;
+  mid: string;
+  kind: SfuTrackKind;
+  purpose: SfuTrackPurpose;
+}
+
+interface SfuRemoteTile {
+  tileKey: string;
+  ownerUid: string;
+  name: string;
+  role: string;
+  isScreen: boolean;
+  isHost: boolean;
+  stream: MediaStream | null;
+  hasAudio: boolean;
+  hasVideo: boolean;
+}
+
+const POLL_INTERVAL_MS = 3500;
+const PARTICIPANT_POLL_MS = 4000;
+const SFU_RTC_CONFIG: RTCConfiguration = {
+  iceServers: [{urls: 'stun:stun.l.google.com:19302'}],
+};
+
+function isHostRole(role: string): boolean {
+  const lower = (role || '').toLowerCase();
+  return (
+    lower.includes('director') ||
+    lower.includes('admin') ||
+    lower.includes('tutor') ||
+    lower.includes('developer') ||
+    lower.includes('head of') ||
+    lower.includes('coordinator') ||
+    lower.includes('teacher')
+  );
+}
+
+async function acquireMedia(constraints: {
+  audio: boolean | MediaTrackConstraints;
+  video: boolean | MediaTrackConstraints;
+}): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia(constraints);
+  } catch (err) {
+    const errName = (err as {name?: string})?.name || '';
+    if (errName !== 'OverconstrainedError' && errName !== 'ConstraintNotSatisfiedError') {
+      throw err;
+    }
+    const videoPref = constraints.video;
+    const facingOnly =
+      videoPref && typeof videoPref === 'object' && 'facingMode' in videoPref && videoPref.facingMode
+        ? {facingMode: videoPref.facingMode}
+        : Boolean(videoPref);
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: constraints.audio ? true : false,
+        video: facingOnly,
+      });
+    } catch {
+      return navigator.mediaDevices.getUserMedia({
+        audio: constraints.audio ? true : false,
+        video: Boolean(constraints.video),
+      });
+    }
+  }
+}
+
+function SfuRemoteVideoTile({
+  tile,
+  speakerMuted,
+  connState,
+  isFeatured = false,
+}: {
+  tile: SfuRemoteTile;
+  speakerMuted: boolean;
+  connState: string;
+  isFeatured?: boolean;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+
+  const hasLiveVideo = Boolean(
+    tile.stream && tile.stream.getVideoTracks().some((t) => t.readyState === 'live'),
+  );
+  const isConnected = connState === 'connected';
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (videoEl) {
+      videoEl.setAttribute('playsinline', 'true');
+      videoEl.setAttribute('webkit-playsinline', 'true');
+      if (tile.stream && hasLiveVideo) {
+        if (videoEl.srcObject !== tile.stream) {
+          videoEl.srcObject = tile.stream;
+        }
+        void videoEl.play().catch(() => {});
+      } else if (!hasLiveVideo && videoEl.srcObject) {
+        videoEl.srcObject = null;
+      }
+    }
+    const audioEl = audioRef.current;
+    if (audioEl) {
+      audioEl.setAttribute('playsinline', 'true');
+      audioEl.setAttribute('webkit-playsinline', 'true');
+      if (tile.stream && tile.hasAudio) {
+        if (audioEl.srcObject !== tile.stream) {
+          audioEl.srcObject = tile.stream;
+        }
+        audioEl.muted = speakerMuted;
+        if (speakerMuted) {
+          setAudioBlocked(false);
+        } else {
+          void audioEl
+            .play()
+            .then(() => setAudioBlocked(false))
+            .catch(() => setAudioBlocked(true));
+        }
+      }
+    }
+  }, [tile.stream, tile.hasAudio, hasLiveVideo, speakerMuted]);
+
+  const handleEnableAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.muted = false;
+      void audioRef.current
+        .play()
+        .then(() => setAudioBlocked(false))
+        .catch(() => {});
+    }
+    if (videoRef.current) {
+      void videoRef.current.play().catch(() => {});
+    }
+  };
+
+  const handleFullScreen = () => {
+    const el = videoRef.current || containerRef.current;
+    if (el?.requestFullscreen) {
+      void el.requestFullscreen().catch(() => {});
+    }
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className={`relative bg-[#0D1713] border border-white/10 rounded-lg overflow-hidden flex items-center justify-center ${
+        isFeatured ? 'w-full min-h-[300px] sm:min-h-[420px] flex-1' : 'aspect-video'
+      }`}
+    >
+      {hasLiveVideo ? (
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className="w-full h-full object-contain bg-black"
+        />
+      ) : (
+        <div className="flex flex-col items-center gap-2 text-white/80 p-6 text-center">
+          <div className="w-16 h-16 rounded-full bg-[#0F4C3A] border border-white/20 flex items-center justify-center font-serif text-2xl font-semibold text-white">
+            {tile.name.trim().slice(0, 1).toUpperCase() || 'T'}
+          </div>
+          <p className="text-sm font-semibold text-white/95">{tile.name}</p>
+          <p className="text-xs text-white/65">
+            {isConnected
+              ? tile.hasAudio
+                ? 'Live voice connected via SFU'
+                : 'Waiting for media frames...'
+              : 'Connecting to SFU stream...'}
+          </p>
+        </div>
+      )}
+      <audio ref={audioRef} autoPlay playsInline muted={speakerMuted} className="sr-only" />
+      {audioBlocked && !speakerMuted && tile.hasAudio && (
+        <button
+          type="button"
+          onClick={handleEnableAudio}
+          className="absolute inset-x-0 top-10 mx-auto w-fit z-10 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#B42318] text-white rounded-lg shadow-lg hover:bg-[#912018] cursor-pointer"
+        >
+          <Volume2 className="w-4 h-4" />
+          Tap to Hear Sound
+        </button>
+      )}
+      <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white rounded ${
+              isConnected ? 'bg-[#B42318]' : 'bg-[#9C7125]'
+            }`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            {tile.isScreen ? 'Screen' : tile.isHost ? 'SFU Live Tutor' : 'SFU Speaker'}
+          </span>
+        </div>
+        {hasLiveVideo && (
+          <button
+            type="button"
+            onClick={handleFullScreen}
+            title="Full screen"
+            className="p-1.5 rounded bg-black/60 text-white hover:bg-black/80 cursor-pointer"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+      <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2">
+        <span className="px-2 py-0.5 text-[11px] font-medium bg-black/65 text-white rounded truncate">
+          {tile.name} · {tile.role}
+        </span>
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/65 text-white/90">
+          {tile.hasAudio ? (
+            <Mic className="w-3 h-3 text-[#6CE9A6]" />
+          ) : (
+            <MicOff className="w-3 h-3 text-[#FDA29B]" />
+          )}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function SfuVideoPanel({
+  roomId,
+  subject,
+  courseTitle,
+  userId,
+  userName,
+  userRole,
+  isStaff = false,
+  isAuthenticated,
+  onCallStateChange,
+  onStartLiveClass,
+  onEndLiveClass,
+  onSignIn,
+  handRaised = false,
+  onToggleHand,
+  canSpeakByTutor = false,
+  forceMutedByTutor = false,
+  removedByTutor = false,
+  moderationParticipants = [],
+  onAllowSpeak,
+  onAllowCamera,
+  onMuteParticipant,
+  onRemoveParticipant,
+}: SfuVideoPanelProps) {
+  const workerUrl = getSfuWorkerUrl();
+
+  const [inCall, setInCall] = useState(false);
+  const [watchOnly, setWatchOnly] = useState(true);
+  const [joining, setJoining] = useState(false);
+  const [sessionId, setSessionId] = useState('');
+  const [connState, setConnState] = useState<string>('new');
+  const [iceState, setIceState] = useState<string>('new');
+  const [trackVersion, setTrackVersion] = useState(0);
+  const [micMuted, setMicMuted] = useState(true);
+  const [camOff, setCamOff] = useState(true);
+  const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [sharingScreen, setSharingScreen] = useState(false);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [partialNotice, setPartialNotice] = useState('');
+  const [endedNotice, setEndedNotice] = useState('');
+  const [backendMissing, setBackendMissing] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [showParticipantsBar, setShowParticipantsBar] = useState(isStaff);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [busyModerationUid, setBusyModerationUid] = useState<string | null>(null);
+
+  const [sfuParticipants, setSfuParticipants] = useState<SfuParticipant[]>([]);
+  const [remoteTracksList, setRemoteTracksList] = useState<SfuPublishedTrack[]>([]);
+  const [remoteTiles, setRemoteTiles] = useState<SfuRemoteTile[]>([]);
+  const [localVideoVersion, setLocalVideoVersion] = useState(0);
+  const [myCanSpeak, setMyCanSpeak] = useState(isStaff);
+  const [myCanPublishCamera, setMyCanPublishCamera] = useState(isStaff);
+  const [myForceMuted, setMyForceMuted] = useState(false);
+  const [myRemoved, setMyRemoved] = useState(false);
+  const [hasPublishedMic, setHasPublishedMic] = useState(false);
+  const [hasPublishedCam, setHasPublishedCam] = useState(false);
+
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const sessionIdRef = useRef('');
+  const inCallRef = useRef(false);
+  const queueRef = useRef(new SfuSessionQueue());
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const localPreviewStreamRef = useRef<MediaStream | null>(null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const publishedRef = useRef<Map<SfuTrackPurpose, PublishedLocalTrack>>(new Map());
+  const subscribedRef = useRef<Map<string, SubscribedRemoteMeta>>(new Map());
+  const midToSubRef = useRef<Map<string, SubscribedRemoteMeta>>(new Map());
+  const remoteStreamsRef = useRef<Map<string, MediaStream>>(new Map());
+  const trackVersionRef = useRef(0);
+  const failedSubRetryAtRef = useRef<Map<string, number>>(new Map());
+  const pollTimerRef = useRef<number | null>(null);
+  const participantTimerRef = useRef<number | null>(null);
+  const backendMissingRef = useRef(false);
+  const onStartLiveClassRef = useRef(onStartLiveClass);
+  const onEndLiveClassRef = useRef(onEndLiveClass);
+
+  useEffect(() => {
+    onStartLiveClassRef.current = onStartLiveClass;
+    onEndLiveClassRef.current = onEndLiveClass;
+  }, [onStartLiveClass, onEndLiveClass]);
+
+  const effectiveCanSpeak = isStaff || (myCanSpeak && !myForceMuted);
+  const effectiveCanCamera = isStaff || myCanPublishCamera;
+  const effectiveRemoved = !isStaff && (myRemoved || removedByTutor);
+
+  const syncRemoteTiles = useCallback(() => {
+    const byTile = new Map<string, SfuRemoteTile>();
+    subscribedRef.current.forEach((meta) => {
+      const existing = byTile.get(meta.tileKey);
+      const stream = remoteStreamsRef.current.get(meta.tileKey) || null;
+      const hasAudio = Boolean(stream?.getAudioTracks().some((t) => t.readyState === 'live'));
+      const hasVideo = Boolean(stream?.getVideoTracks().some((t) => t.readyState === 'live'));
+      if (!existing) {
+        byTile.set(meta.tileKey, {
+          tileKey: meta.tileKey,
+          ownerUid: meta.ownerUid,
+          name: meta.ownerName,
+          role: meta.ownerRole,
+          isScreen: meta.purpose === 'screen',
+          isHost: isHostRole(meta.ownerRole),
+          stream,
+          hasAudio,
+          hasVideo,
+        });
+      } else {
+        existing.stream = stream;
+        existing.hasAudio = hasAudio;
+        existing.hasVideo = hasVideo;
+      }
+    });
+    const list = Array.from(byTile.values());
+    list.sort((a, b) => {
+      const screenDiff = Number(b.isScreen) - Number(a.isScreen);
+      if (screenDiff !== 0) return screenDiff;
+      return Number(b.isHost) - Number(a.isHost);
+    });
+    setRemoteTiles(list);
+  }, []);
+
+  const syncLocalPreview = useCallback(() => {
+    const screenTrack = publishedRef.current.get('screen')?.track;
+    const camTrack = publishedRef.current.get('camera')?.track;
+    const videoTrack = screenTrack || camTrack || null;
+    if (videoTrack && videoTrack.readyState === 'live') {
+      localPreviewStreamRef.current = new MediaStream([videoTrack]);
+    } else {
+      localPreviewStreamRef.current = null;
+    }
+    setLocalVideoVersion((v) => v + 1);
+  }, []);
+
+  useEffect(() => {
+    const el = localVideoRef.current;
+    const stream = localPreviewStreamRef.current;
+    if (el) {
+      el.setAttribute('playsinline', 'true');
+      el.setAttribute('webkit-playsinline', 'true');
+      if (stream && el.srcObject !== stream) {
+        el.srcObject = stream;
+        void el.play().catch(() => {});
+      } else if (!stream && el.srcObject) {
+        el.srcObject = null;
+      }
+    }
+  }, [localVideoVersion, inCall, watchOnly, camOff, sharingScreen]);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    if (participantTimerRef.current !== null) {
+      window.clearInterval(participantTimerRef.current);
+      participantTimerRef.current = null;
+    }
+  }, []);
+
+  const closePeerAndTracks = useCallback(
+    async (notifyWorkerLeave: boolean, markEnded = false) => {
+      stopPolling();
+      const activeSessionId = sessionIdRef.current;
+      inCallRef.current = false;
+      sessionIdRef.current = '';
+      setInCall(false);
+      setWatchOnly(true);
+      setSessionId('');
+      setSharingScreen(false);
+      setHasPublishedMic(false);
+      setHasPublishedCam(false);
+      setMicMuted(true);
+      setCamOff(true);
+      setConnState('closed');
+      setIceState('closed');
+
+      const pubEntries = Array.from(publishedRef.current.values());
+      const midsToClose = pubEntries.map((p) => p.mid).filter(Boolean);
+      pubEntries.forEach((p) => {
+        try {
+          p.track.stop();
+        } catch {
+          // ignore
+        }
+      });
+      publishedRef.current.clear();
+
+      screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+      screenStreamRef.current = null;
+      localPreviewStreamRef.current = null;
+
+      subscribedRef.current.clear();
+      midToSubRef.current.clear();
+      remoteStreamsRef.current.clear();
+      failedSubRetryAtRef.current.clear();
+      setRemoteTiles([]);
+
+      const pc = pcRef.current;
+      pcRef.current = null;
+      if (pc) {
+        pc.ontrack = null;
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.close();
+      }
+
+      if (activeSessionId) {
+        queueRef.current.clear(activeSessionId);
+      }
+
+      if (notifyWorkerLeave && isAuthenticated) {
+        if (activeSessionId && midsToClose.length > 0 && !backendMissingRef.current) {
+          await closeSfuTracks(roomId, {
+            sessionId: activeSessionId,
+            mids: midsToClose,
+            force: true,
+          }).catch(() => {});
+        }
+        await leaveSfuRoom(roomId);
+      }
+
+      if (markEnded) {
+        await Promise.resolve(onEndLiveClassRef.current?.()).catch(() => {});
+        setEndedNotice('SFU test live class ended.');
+      }
+    },
+    [isAuthenticated, roomId, stopPolling],
+  );
+
+  const handleApiError = useCallback((err: unknown, fallback: string) => {
+    if (err instanceof SfuApiError) {
+      if (err.code === 'SFU_ENDPOINT_MISSING') {
+        backendMissingRef.current = true;
+        setBackendMissing(true);
+        stopPolling();
+      }
+      setErrorMsg(err.message);
+      return;
+    }
+    setErrorMsg(err instanceof Error ? err.message : fallback);
+  }, [stopPolling]);
+
+  const unpublishPurpose = useCallback(
+    async (purpose: SfuTrackPurpose) => {
+      const existing = publishedRef.current.get(purpose);
+      if (!existing) return;
+      publishedRef.current.delete(purpose);
+      try {
+        existing.track.stop();
+      } catch {
+        // ignore
+      }
+      if (purpose === 'mic') {
+        setHasPublishedMic(false);
+        setMicMuted(true);
+      } else if (purpose === 'camera') {
+        setHasPublishedCam(false);
+        setCamOff(true);
+      } else if (purpose === 'screen') {
+        setSharingScreen(false);
+        screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+        screenStreamRef.current = null;
+      }
+      syncLocalPreview();
+
+      const activeSid = sessionIdRef.current;
+      if (activeSid && existing.mid && !backendMissingRef.current) {
+        await queueRef.current
+          .run(activeSid, async () => {
+            if (sessionIdRef.current !== activeSid) return;
+            await closeSfuTracks(roomId, {
+              sessionId: activeSid,
+              mids: [existing.mid],
+              force: true,
+            });
+          })
+          .catch(() => {});
+      }
+      try {
+        existing.transceiver.stop();
+      } catch {
+        // ignore
+      }
+    },
+    [roomId, syncLocalPreview],
+  );
+
+  const publishLocalTrackList = useCallback(
+    async (
+      items: Array<{purpose: SfuTrackPurpose; kind: SfuTrackKind; track: MediaStreamTrack}>,
+    ): Promise<boolean> => {
+      const pc = pcRef.current;
+      const activeSid = sessionIdRef.current;
+      if (!pc || !activeSid || items.length === 0) return false;
+
+      return queueRef.current.run(activeSid, async () => {
+        if (!inCallRef.current || pcRef.current !== pc || sessionIdRef.current !== activeSid) {
+          return false;
+        }
+        const prepared: Array<{
+          purpose: SfuTrackPurpose;
+          kind: SfuTrackKind;
+          track: MediaStreamTrack;
+          trackName: string;
+          transceiver: RTCRtpTransceiver;
+        }> = [];
+
+        for (const item of items) {
+          const trackName = makeTrackName(item.purpose, userId);
+          const transceiver = pc.addTransceiver(item.track, {direction: 'sendonly'});
+          prepared.push({...item, trackName, transceiver});
+        }
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await waitForLocalIceGathering(pc, 3500);
+
+        const localSdp = pc.localDescription?.sdp || offer.sdp || '';
+        const tracksPayload = prepared.map((p) => ({
+          mid: p.transceiver.mid || '',
+          kind: p.kind,
+          purpose: p.purpose,
+          trackName: p.trackName,
+        }));
+
+        if (tracksPayload.some((t) => !t.mid)) {
+          prepared.forEach((p) => {
+            try {
+              p.track.stop();
+              p.transceiver.stop();
+            } catch {
+              // ignore
+            }
+          });
+          throw new Error('Browser did not assign media transceiver IDs for SFU publishing.');
+        }
+
+        const res = await publishSfuTracks(roomId, {
+          sessionId: activeSid,
+          sessionDescription: {type: 'offer', sdp: localSdp},
+          tracks: tracksPayload,
+        });
+
+        if (res.sessionDescription?.type === 'answer') {
+          await pc.setRemoteDescription(res.sessionDescription);
+        }
+
+        if (res.requiresImmediateRenegotiation && res.sessionDescription?.type === 'offer') {
+          await pc.setRemoteDescription(res.sessionDescription);
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          await waitForLocalIceGathering(pc, 2500);
+          await renegotiateSfuSession(roomId, {
+            sessionId: activeSid,
+            sessionDescription: {
+              type: 'answer',
+              sdp: pc.localDescription?.sdp || ans.sdp || '',
+            },
+          });
+        }
+
+        const succeededNames = new Set(
+          res.succeededTracks.map((t) => t.trackName).filter(Boolean),
+        );
+        const failedDescriptions: string[] = [];
+
+        for (const p of prepared) {
+          const failure = res.failedTracks.find((f) => f.trackName === p.trackName);
+          if (failure || !succeededNames.has(p.trackName)) {
+            try {
+              p.track.stop();
+              p.transceiver.stop();
+            } catch {
+              // ignore
+            }
+            const reason =
+              failure?.errorDescription || failure?.errorCode || 'not confirmed by SFU';
+            failedDescriptions.push(`${p.purpose}: ${reason}`);
+            continue;
+          }
+          const serverMid =
+            res.succeededTracks.find((t) => t.trackName === p.trackName)?.mid ||
+            p.transceiver.mid ||
+            '';
+          publishedRef.current.set(p.purpose, {
+            purpose: p.purpose,
+            kind: p.kind,
+            mid: serverMid,
+            trackName: p.trackName,
+            track: p.track,
+            transceiver: p.transceiver,
+          });
+          if (p.purpose === 'mic') {
+            setHasPublishedMic(true);
+            setMicMuted(!p.track.enabled);
+          } else if (p.purpose === 'camera') {
+            setHasPublishedCam(true);
+            setCamOff(!p.track.enabled);
+          } else if (p.purpose === 'screen') {
+            setSharingScreen(true);
+          }
+        }
+
+        if (typeof res.trackVersion === 'number') {
+          trackVersionRef.current = Math.max(trackVersionRef.current, res.trackVersion);
+          setTrackVersion(trackVersionRef.current);
+        }
+
+        if (failedDescriptions.length > 0) {
+          setPartialNotice(
+            `Some tracks did not publish (${failedDescriptions.join('; ')}). Check permissions and retry.`,
+          );
+        } else {
+          setPartialNotice('');
+        }
+
+        syncLocalPreview();
+        const okCount = prepared.length - failedDescriptions.length;
+        if (okCount > 0) {
+          setWatchOnly(false);
+        }
+        return okCount > 0;
+      });
+    },
+    [roomId, syncLocalPreview, userId],
+  );
+
+  const reconcileSubscriptions = useCallback(
+    async (tracks: SfuPublishedTrack[]) => {
+      const pc = pcRef.current;
+      const activeSid = sessionIdRef.current;
+      if (!pc || !activeSid || !inCallRef.current) return;
+
+      const remoteOnly = tracks.filter((t) => t.ownerUid !== userId);
+      const activeKeys = new Set(remoteOnly.map((t) => `${t.sessionId}:${t.trackName}`));
+
+      const removedEntries: SubscribedRemoteMeta[] = [];
+      subscribedRef.current.forEach((meta, key) => {
+        if (!activeKeys.has(key)) {
+          removedEntries.push(meta);
+        }
+      });
+
+      const now = Date.now();
+      const missingTracks = remoteOnly.filter((t) => {
+        const key = `${t.sessionId}:${t.trackName}`;
+        if (subscribedRef.current.has(key)) return false;
+        const retryAt = failedSubRetryAtRef.current.get(key) || 0;
+        return now >= retryAt;
+      });
+
+      if (removedEntries.length === 0 && missingTracks.length === 0) return;
+
+      await queueRef.current.run(activeSid, async () => {
+        if (!inCallRef.current || pcRef.current !== pc || sessionIdRef.current !== activeSid) {
+          return;
+        }
+
+        if (removedEntries.length > 0) {
+          const mids = removedEntries.map((m) => m.mid).filter(Boolean);
+          if (mids.length > 0) {
+            await closeSfuTracks(roomId, {
+              sessionId: activeSid,
+              mids,
+              force: true,
+            }).catch(() => {});
+          }
+          for (const entry of removedEntries) {
+            subscribedRef.current.delete(entry.key);
+            if (entry.mid) midToSubRef.current.delete(entry.mid);
+            const stream = remoteStreamsRef.current.get(entry.tileKey);
+            if (stream) {
+              stream.getTracks().forEach((tr) => {
+                if (tr.kind === entry.kind) {
+                  stream.removeTrack(tr);
+                }
+              });
+              if (stream.getTracks().length === 0) {
+                remoteStreamsRef.current.delete(entry.tileKey);
+              }
+            }
+          }
+          syncRemoteTiles();
+        }
+
+        if (missingTracks.length === 0) return;
+
+        const batches: SfuPublishedTrack[][] = [];
+        for (let i = 0; i < missingTracks.length; i += 64) {
+          batches.push(missingTracks.slice(i, i + 64));
+        }
+
+        for (const batch of batches) {
+          const res = await subscribeSfuTracks(roomId, {
+            sessionId: activeSid,
+            tracks: batch.map((t) => ({sessionId: t.sessionId, trackName: t.trackName})),
+          });
+
+          const partialErrors: string[] = [];
+          for (const fail of res.failedTracks) {
+            const key = `${fail.sessionId || ''}:${fail.trackName || ''}`;
+            failedSubRetryAtRef.current.set(key, Date.now() + 8000);
+            partialErrors.push(
+              `${fail.trackName || 'track'}: ${fail.errorDescription || fail.errorCode || 'failed'}`,
+            );
+          }
+
+          for (const ok of res.succeededTracks) {
+            const src = batch.find(
+              (b) => b.trackName === ok.trackName && (!ok.sessionId || b.sessionId === ok.sessionId),
+            );
+            if (!src) continue;
+            const key = `${src.sessionId}:${src.trackName}`;
+            const tileKey = src.purpose === 'screen' ? `${src.ownerUid}:screen` : src.ownerUid;
+            const meta: SubscribedRemoteMeta = {
+              key,
+              tileKey,
+              ownerUid: src.ownerUid,
+              ownerName: src.ownerName,
+              ownerRole: src.ownerRole,
+              sessionId: src.sessionId,
+              trackName: src.trackName,
+              mid: ok.mid || '',
+              kind: src.kind,
+              purpose: src.purpose,
+            };
+            subscribedRef.current.set(key, meta);
+            if (meta.mid) {
+              midToSubRef.current.set(meta.mid, meta);
+            }
+            failedSubRetryAtRef.current.delete(key);
+          }
+
+          if (res.sessionDescription?.type === 'offer') {
+            await pc.setRemoteDescription(res.sessionDescription);
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            await waitForLocalIceGathering(pc, 2500);
+            await renegotiateSfuSession(roomId, {
+              sessionId: activeSid,
+              sessionDescription: {
+                type: 'answer',
+                sdp: pc.localDescription?.sdp || answer.sdp || '',
+              },
+            });
+          } else if (res.requiresImmediateRenegotiation) {
+            partialErrors.push('SFU requested renegotiation without an offer SDP.');
+          }
+
+          if (partialErrors.length > 0) {
+            setPartialNotice(
+              `Some classroom streams could not load (${partialErrors.join('; ')}). Retrying automatically.`,
+            );
+          }
+          syncRemoteTiles();
+        }
+      });
+    },
+    [roomId, syncRemoteTiles, userId],
+  );
+
+  const pollTracksNow = useCallback(async () => {
+    if (!inCallRef.current || backendMissingRef.current) return;
+    try {
+      const res = await fetchSfuPublishedTracks(roomId);
+      trackVersionRef.current = res.trackVersion;
+      setTrackVersion(res.trackVersion);
+      setRemoteTracksList(res.tracks);
+      await reconcileSubscriptions(res.tracks);
+    } catch (err) {
+      if (err instanceof SfuApiError && err.code === 'SFU_ENDPOINT_MISSING') {
+        handleApiError(err, 'SFU track endpoint is not deployed yet.');
+      }
+    }
+  }, [handleApiError, reconcileSubscriptions, roomId]);
+
+  const pollParticipantsNow = useCallback(async () => {
+    if (!inCallRef.current || backendMissingRef.current) return;
+    try {
+      const list = await fetchSfuParticipants(roomId);
+      setSfuParticipants(list);
+      const me = list.find((p) => p.uid === userId);
+      if (me && !isStaff) {
+        setMyCanSpeak(Boolean(me.canSpeak));
+        setMyCanPublishCamera(Boolean(me.canPublishCamera));
+        setMyForceMuted(Boolean(me.forceMuted));
+        setMyRemoved(Boolean(me.removed));
+      }
+    } catch {
+      // Non-fatal transient poll error
+    }
+  }, [isStaff, roomId, userId]);
+
+  const startPolling = useCallback(() => {
+    stopPolling();
+    pollTimerRef.current = window.setInterval(() => {
+      void pollTracksNow();
+    }, POLL_INTERVAL_MS);
+    participantTimerRef.current = window.setInterval(() => {
+      void pollParticipantsNow();
+    }, PARTICIPANT_POLL_MS);
+  }, [pollParticipantsNow, pollTracksNow, stopPolling]);
+
+  const setupPeerConnection = useCallback(() => {
+    const old = pcRef.current;
+    if (old) {
+      old.ontrack = null;
+      old.onconnectionstatechange = null;
+      old.oniceconnectionstatechange = null;
+      old.close();
+    }
+    const pc = new RTCPeerConnection(SFU_RTC_CONFIG);
+    pc.onconnectionstatechange = () => {
+      if (pcRef.current === pc) {
+        setConnState(pc.connectionState);
+      }
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (pcRef.current === pc) {
+        setIceState(pc.iceConnectionState);
+      }
+    };
+    pc.ontrack = (event) => {
+      const mid = event.transceiver?.mid || '';
+      const meta = mid ? midToSubRef.current.get(mid) : undefined;
+      if (!meta) return;
+      let stream = remoteStreamsRef.current.get(meta.tileKey);
+      if (!stream) {
+        stream = new MediaStream();
+      }
+      if (!stream.getTracks().some((t) => t.id === event.track.id)) {
+        stream.addTrack(event.track);
+      }
+      const cloneAndSync = () => {
+        if (!remoteStreamsRef.current.has(meta.tileKey)) return;
+        const fresh = new MediaStream(stream!.getTracks());
+        remoteStreamsRef.current.set(meta.tileKey, fresh);
+        syncRemoteTiles();
+      };
+      event.track.onunmute = cloneAndSync;
+      event.track.onmute = cloneAndSync;
+      event.track.onended = cloneAndSync;
+      remoteStreamsRef.current.set(meta.tileKey, new MediaStream(stream.getTracks()));
+      syncRemoteTiles();
+    };
+    pcRef.current = pc;
+    setConnState(pc.connectionState);
+    setIceState(pc.iceConnectionState);
+    return pc;
+  }, [syncRemoteTiles]);
+
+  const connectSfuCore = useCallback(async (): Promise<string> => {
+    if (!workerUrl) {
+      throw new SfuApiError(
+        'VITE_SFU_WORKER_URL is not configured. Set it to your Cloudflare Worker URL to test SFU.',
+        0,
+        'MISSING_WORKER_URL',
+        '',
+      );
+    }
+    if (isStaff) {
+      await registerSfuRoom(roomId, {subject, courseTitle}).catch(() => {
+        // Non-fatal if room is already registered in Firestore sessions
+      });
+    }
+    const joinRes = await joinSfuRoom(roomId, {subject, courseTitle});
+    if (!isStaff) {
+      setMyCanSpeak(Boolean(joinRes.canSpeak));
+      setMyCanPublishCamera(Boolean(joinRes.canPublishCamera));
+      setMyForceMuted(Boolean(joinRes.forceMuted));
+      setMyRemoved(Boolean(joinRes.removed));
+      if (joinRes.removed) {
+        throw new SfuApiError(
+          'You were removed from this live classroom by the tutor.',
+          403,
+          'REMOVED',
+          '/join',
+        );
+      }
+    }
+
+    const sessionRes = await createSfuSession(roomId);
+    setupPeerConnection();
+    sessionIdRef.current = sessionRes.sessionId;
+    setSessionId(sessionRes.sessionId);
+    inCallRef.current = true;
+    setInCall(true);
+    setBackendMissing(false);
+    backendMissingRef.current = false;
+    return sessionRes.sessionId;
+  }, [courseTitle, isStaff, roomId, setupPeerConnection, subject, workerUrl]);
+
+  // Student default entry (muted & camera off, zero mic/camera permissions needed)
+  const handleJoinViewer = async () => {
+    setErrorMsg('');
+    setPartialNotice('');
+    setEndedNotice('');
+    if (!isAuthenticated) {
+      setErrorMsg('Please sign in through the portal to join the SFU test classroom.');
+      return;
+    }
+    if (effectiveRemoved) {
+      setErrorMsg('You were removed from this live lesson by the tutor.');
+      return;
+    }
+    setJoining(true);
+    try {
+      await connectSfuCore();
+      setWatchOnly(true);
+      setMicMuted(true);
+      setCamOff(true);
+      setSpeakerMuted(false);
+      await Promise.allSettled([pollTracksNow(), pollParticipantsNow()]);
+      startPolling();
+    } catch (err) {
+      handleApiError(err, 'Could not connect to SFU classroom.');
+      await closePeerAndTracks(false, false);
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  // Tutor / Admin presenter start
+  const handleStartPresenter = async (voiceOnly: boolean) => {
+    if (!isStaff) return;
+    setErrorMsg('');
+    setPartialNotice('');
+    setEndedNotice('');
+    if (!isAuthenticated) {
+      setErrorMsg('Please sign in through the portal to start a live broadcast.');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg('Camera/microphone is not supported in this browser. Open in Chrome or Safari.');
+      return;
+    }
+    setJoining(true);
+    let localStream: MediaStream | null = null;
+    try {
+      localStream = await acquireMedia({
+        audio: {echoCancellation: true, noiseSuppression: true},
+        video: voiceOnly
+          ? false
+          : {facingMode, width: {ideal: 640}, height: {ideal: 480}},
+      });
+      await connectSfuCore();
+      const tracksToPublish: Array<{
+        purpose: SfuTrackPurpose;
+        kind: SfuTrackKind;
+        track: MediaStreamTrack;
+      }> = [];
+      const audioTrack = localStream.getAudioTracks()[0];
+      const videoTrack = localStream.getVideoTracks()[0];
+      if (audioTrack) tracksToPublish.push({purpose: 'mic', kind: 'audio', track: audioTrack});
+      if (videoTrack) tracksToPublish.push({purpose: 'camera', kind: 'video', track: videoTrack});
+
+      const ok = await publishLocalTrackList(tracksToPublish);
+      if (ok) {
+        setWatchOnly(false);
+        void Promise.resolve(onStartLiveClassRef.current?.()).catch(() => {});
+      }
+      await Promise.allSettled([pollTracksNow(), pollParticipantsNow()]);
+      startPolling();
+    } catch (err) {
+      localStream?.getTracks().forEach((t) => t.stop());
+      handleApiError(err, 'Could not start SFU broadcast.');
+      await closePeerAndTracks(false, false);
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handleToggleMic = async () => {
+    if (!effectiveCanSpeak) {
+      setErrorMsg('Raise your hand and wait for the tutor to grant microphone permission.');
+      return;
+    }
+    setErrorMsg('');
+    const existing = publishedRef.current.get('mic');
+    if (existing && existing.track.readyState === 'live') {
+      const nextMuted = !micMuted;
+      existing.track.enabled = !nextMuted;
+      setMicMuted(nextMuted);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg('Microphone is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await acquireMedia({
+        audio: {echoCancellation: true, noiseSuppression: true},
+        video: false,
+      });
+      const audioTrack = stream.getAudioTracks()[0];
+      if (!audioTrack) return;
+      await publishLocalTrackList([{purpose: 'mic', kind: 'audio', track: audioTrack}]);
+    } catch (err) {
+      handleApiError(err, 'Could not enable microphone.');
+    }
+  };
+
+  const handleToggleCam = async () => {
+    if (!effectiveCanCamera) {
+      setErrorMsg('Camera permission has not been granted by the tutor.');
+      return;
+    }
+    setErrorMsg('');
+    const existing = publishedRef.current.get('camera');
+    if (existing && existing.track.readyState === 'live') {
+      const nextOff = !camOff;
+      existing.track.enabled = !nextOff;
+      setCamOff(nextOff);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg('Camera is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await acquireMedia({
+        audio: false,
+        video: {facingMode, width: {ideal: 640}, height: {ideal: 480}},
+      });
+      const videoTrack = stream.getVideoTracks()[0];
+      if (!videoTrack) return;
+      await publishLocalTrackList([{purpose: 'camera', kind: 'video', track: videoTrack}]);
+    } catch (err) {
+      handleApiError(err, 'Could not enable camera.');
+    }
+  };
+
+  const handleFlipCamera = async () => {
+    const existing = publishedRef.current.get('camera');
+    if (!existing || sharingScreen) return;
+    const nextFacing = facingMode === 'user' ? 'environment' : 'user';
+    try {
+      const stream = await acquireMedia({
+        audio: false,
+        video: {facingMode: nextFacing, width: {ideal: 640}, height: {ideal: 480}},
+      });
+      const newTrack = stream.getVideoTracks()[0];
+      if (!newTrack) return;
+      await existing.transceiver.sender.replaceTrack(newTrack);
+      existing.track.stop();
+      existing.track = newTrack;
+      setFacingMode(nextFacing);
+      syncLocalPreview();
+    } catch {
+      setErrorMsg('Could not switch camera on this device.');
+    }
+  };
+
+  const handleToggleScreenShare = async () => {
+    if (!isStaff) return;
+    setErrorMsg('');
+    if (sharingScreen) {
+      await unpublishPurpose('screen');
+      return;
+    }
+    if (!navigator.mediaDevices || !('getDisplayMedia' in navigator.mediaDevices)) {
+      setErrorMsg('Screen sharing works on desktop browsers. On phones, use Flip Camera.');
+      return;
+    }
+    try {
+      const screenStream = await navigator.mediaDevices.getDisplayMedia({video: true});
+      const screenTrack = screenStream.getVideoTracks()[0];
+      if (!screenTrack) return;
+      screenStreamRef.current = screenStream;
+      screenTrack.onended = () => {
+        void unpublishPurpose('screen');
+      };
+      await publishLocalTrackList([{purpose: 'screen', kind: 'video', track: screenTrack}]);
+    } catch {
+      // User canceled picker
+    }
+  };
+
+  const handleReconnect = async () => {
+    if (!inCallRef.current) return;
+    setErrorMsg('');
+    setPartialNotice('');
+    const hadMic = hasPublishedMic && !micMuted && effectiveCanSpeak;
+    const hadCam = hasPublishedCam && !camOff && effectiveCanCamera;
+    await closePeerAndTracks(false, false);
+    if (isStaff && (hadMic || hadCam)) {
+      await handleStartPresenter(!hadCam);
+    } else {
+      await handleJoinViewer();
+    }
+  };
+
+  // Enforce server-authoritative permission revokes & removal immediately
+  useEffect(() => {
+    if (isStaff || !inCallRef.current) return;
+    if (effectiveRemoved) {
+      void closePeerAndTracks(true, false).then(() => {
+        setEndedNotice('You were removed from this live lesson by the tutor.');
+      });
+      return;
+    }
+    if ((!myCanSpeak || myForceMuted || forceMutedByTutor) && publishedRef.current.has('mic')) {
+      void unpublishPurpose('mic');
+      setErrorMsg('Your microphone was muted by the tutor.');
+    }
+    if (!myCanPublishCamera && publishedRef.current.has('camera')) {
+      void unpublishPurpose('camera');
+      setErrorMsg('Your camera permission was revoked by the tutor.');
+    }
+  }, [
+    closePeerAndTracks,
+    effectiveRemoved,
+    forceMutedByTutor,
+    isStaff,
+    myCanPublishCamera,
+    myCanSpeak,
+    myForceMuted,
+    unpublishPurpose,
+  ]);
+
+  // Also keep Firestore speaking permission hint in sync visually
+  useEffect(() => {
+    if (!isStaff && !myCanSpeak && canSpeakByTutor && !forceMutedByTutor) {
+      void pollParticipantsNow();
+    }
+  }, [canSpeakByTutor, forceMutedByTutor, isStaff, myCanSpeak, pollParticipantsNow]);
+
+  useEffect(() => {
+    const handleUnload = () => {
+      if (inCallRef.current && isAuthenticated) {
+        void leaveSfuRoom(roomId);
+      }
+    };
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+      void closePeerAndTracks(true, false);
+    };
+  }, [closePeerAndTracks, isAuthenticated, roomId]);
+
+  const tutorIsBroadcasting = remoteTracksList.some(
+    (t) => t.ownerUid !== userId && isHostRole(t.ownerRole),
+  );
+  const connectedCount =
+    connState === 'connected' ? Math.max(remoteTiles.length, isStaff && !watchOnly ? 1 : 0) : 0;
+  const connectingCount =
+    inCall && (connState === 'connecting' || connState === 'new' || iceState === 'checking') ? 1 : 0;
+  const failedCount = inCall && (connState === 'failed' || iceState === 'failed') ? 1 : 0;
+
+  useEffect(() => {
+    onCallStateChange?.({
+      inCall,
+      watchOnly,
+      micMuted,
+      speakerMuted,
+      hasLiveBroadcaster: tutorIsBroadcasting || (isStaff && (hasPublishedMic || hasPublishedCam)),
+      connectedCount,
+      connectingCount,
+      failedCount,
+      usingRelay: false,
+    });
+  }, [
+    connectedCount,
+    connectingCount,
+    failedCount,
+    hasPublishedCam,
+    hasPublishedMic,
+    inCall,
+    isStaff,
+    micMuted,
+    onCallStateChange,
+    speakerMuted,
+    tutorIsBroadcasting,
+    watchOnly,
+  ]);
+
+  const handleTutorSpeakToggle = async (targetUid: string, allow: boolean) => {
+    setBusyModerationUid(targetUid);
+    setErrorMsg('');
+    try {
+      if (allow) {
+        await Promise.resolve(onAllowSpeak?.(targetUid, true));
+      } else {
+        await Promise.resolve(onMuteParticipant?.(targetUid));
+      }
+      await Promise.allSettled([pollParticipantsNow(), pollTracksNow()]);
+    } catch (err) {
+      handleApiError(err, 'Could not update speaking permission.');
+    } finally {
+      setBusyModerationUid(null);
+    }
+  };
+
+  const handleTutorCameraToggle = async (targetUid: string, allowCamera: boolean) => {
+    setBusyModerationUid(targetUid);
+    setErrorMsg('');
+    try {
+      await Promise.resolve(onAllowCamera?.(targetUid, allowCamera));
+      await Promise.allSettled([pollParticipantsNow(), pollTracksNow()]);
+    } catch (err) {
+      handleApiError(err, 'Could not update camera permission.');
+    } finally {
+      setBusyModerationUid(null);
+    }
+  };
+
+  const handleTutorRemove = async (targetUid: string) => {
+    setBusyModerationUid(targetUid);
+    setErrorMsg('');
+    try {
+      await Promise.resolve(onRemoveParticipant?.(targetUid));
+      await Promise.allSettled([pollParticipantsNow(), pollTracksNow()]);
+    } catch (err) {
+      handleApiError(err, 'Could not remove participant.');
+    } finally {
+      setBusyModerationUid(null);
+    }
+  };
+
+  const mergedParticipants = React.useMemo(() => {
+    const byUid = new Map<
+      string,
+      {
+        uid: string;
+        name: string;
+        role: string;
+        handRaised: boolean;
+        canSpeak: boolean;
+        canPublishCamera: boolean;
+        forceMuted: boolean;
+        connected: boolean;
+      }
+    >();
+    moderationParticipants.forEach((p) => {
+      if (p.userId === userId) return;
+      byUid.set(p.userId, {
+        uid: p.userId,
+        name: p.name,
+        role: p.role,
+        handRaised: Boolean(p.handRaised),
+        canSpeak: Boolean(p.canSpeak),
+        canPublishCamera: false,
+        forceMuted: Boolean(p.forceMuted),
+        connected: false,
+      });
+    });
+    sfuParticipants.forEach((p) => {
+      if (p.uid === userId || p.removed) return;
+      const existing = byUid.get(p.uid);
+      byUid.set(p.uid, {
+        uid: p.uid,
+        name: p.name || existing?.name || 'Member',
+        role: p.role || existing?.role || 'student',
+        handRaised: Boolean(existing?.handRaised || p.handRaised),
+        canSpeak: Boolean(p.canSpeak),
+        canPublishCamera: Boolean(p.canPublishCamera),
+        forceMuted: Boolean(p.forceMuted),
+        connected: Boolean(p.connected || p.hasActiveSession),
+      });
+    });
+    return Array.from(byUid.values());
+  }, [moderationParticipants, sfuParticipants, userId]);
+
+  const featuredRemoteTile =
+    remoteTiles.find((t) => t.isScreen) ||
+    remoteTiles.find((t) => t.isHost) ||
+    remoteTiles[0];
+  const secondaryRemoteTiles = featuredRemoteTile
+    ? remoteTiles.filter((t) => t.tileKey !== featuredRemoteTile.tileKey)
+    : [];
+
+  const liveParams = new URLSearchParams({
+    view: 'live',
+    video: 'sfu',
+    room: roomId,
+    subject,
+    title: courseTitle,
+  });
+  const liveInviteUrl = `${window.location.origin}${window.location.pathname}?${liveParams.toString()}`;
+  const whatsappInviteUrl = buildWhatsAppUrl(
+    `SFU TEST — Kingsbridge Tuition Center Portal\n${subject} (${courseTitle})\nTap to join:\n${liveInviteUrl}`,
+  );
+
+  const handleCopyInvite = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        `SFU TEST — Kingsbridge Tuition Center Portal (${subject})\n${liveInviteUrl}`,
+      );
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2400);
+    } catch {
+      setErrorMsg('Could not copy automatically. Use the WhatsApp button to share.');
+    }
+  };
+
+  return (
+    <div className="flex-1 bg-[#13201B] flex flex-col">
+      {/* Top Bar */}
+      <div className="px-3 sm:px-4 py-2.5 bg-[#0D1713] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-white/85">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#9C7125] text-white rounded whitespace-nowrap">
+            SFU Test Mode
+          </span>
+          {inCall && connState === 'connected' ? (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#6CE9A6]" />
+              Connected
+            </span>
+          ) : inCall && failedCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#7A271A] text-white rounded whitespace-nowrap">
+              Disconnected
+            </span>
+          ) : inCall ? (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#9C7125]/80 text-white rounded whitespace-nowrap">
+              Connecting
+            </span>
+          ) : null}
+          <span className="font-semibold text-white whitespace-nowrap">{subject}</span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-white/75 whitespace-nowrap">
+            <Users className="w-3 h-3" />
+            {mergedParticipants.length} other{mergedParticipants.length === 1 ? '' : 's'}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowDiagnostics((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
+              showDiagnostics ? 'bg-[#0F4C3A] text-white' : 'text-white/90 bg-white/10 hover:bg-white/20'
+            }`}
+          >
+            <Activity className="w-3 h-3" />
+            Diagnostics
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyInvite}
+            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/90 bg-white/10 hover:bg-white/20 rounded cursor-pointer whitespace-nowrap"
+          >
+            {copiedLink ? <Check className="w-3 h-3 text-[#6CE9A6]" /> : <Copy className="w-3 h-3" />}
+            {copiedLink ? 'Copied!' : 'Copy SFU Test Link'}
+          </button>
+          <a
+            href={whatsappInviteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white bg-[#0F4C3A] hover:bg-[#14634C] rounded whitespace-nowrap"
+          >
+            WhatsApp
+          </a>
+        </div>
+      </div>
+
+      {showDiagnostics && (
+        <div className="px-4 py-3 bg-[#09110E] border-b border-white/10 text-[11px] text-white/80 space-y-1.5">
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <span>
+              <strong className="text-white/60">Worker:</strong>{' '}
+              {workerUrl || 'Not configured (VITE_SFU_WORKER_URL)'}
+            </span>
+            <span>
+              <strong className="text-white/60">Session:</strong>{' '}
+              {sessionId ? `${sessionId.slice(0, 12)}…` : 'None'}
+            </span>
+            <span>
+              <strong className="text-white/60">PC / ICE:</strong> {connState} / {iceState}
+            </span>
+            <span>
+              <strong className="text-white/60">Track Version:</strong> {trackVersion}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-white/65">
+            <span>Published tracks: {publishedRef.current.size}</span>
+            <span>Remote tracks discovered: {remoteTracksList.length}</span>
+            <span>Subscribed tracks: {subscribedRef.current.size}</span>
+            <span>TURN: Disabled (SFU only)</span>
+          </div>
+        </div>
+      )}
+
+      {backendMissing && (
+        <div className="px-4 py-2.5 bg-[#FDF4E3] border-b border-[#9C7125]/40 text-xs font-medium text-[#7A5616]">
+          SFU backend endpoints (<code>/api/rooms/{roomId}/sfu/*</code>) are not deployed yet on{' '}
+          <code>vptu-live-classroom</code>. Switch back to <strong>P2P (Default)</strong> to run
+          live classes until the Worker SFU routes are deployed.
+        </div>
+      )}
+
+      {partialNotice && (
+        <div className="px-4 py-2 bg-[#FDF4E3] border-b border-[#9C7125]/30 text-xs font-medium text-[#7A5616]">
+          {partialNotice}
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#B42318]">
+          {errorMsg}
+        </div>
+      )}
+
+      {endedNotice && !inCall && (
+        <div className="px-4 py-2.5 bg-[#E8F0ED] border-b border-[#0F4C3A]/20 text-xs font-medium text-[#0F4C3A]">
+          {endedNotice}
+        </div>
+      )}
+
+      {!inCall ? (
+        <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
+          <div className="max-w-md w-full bg-white rounded-xl p-6 sm:p-8 text-center space-y-5 shadow-lg">
+            <div className="w-14 h-14 mx-auto rounded-full bg-[#FDF4E3] text-[#7A5616] flex items-center justify-center">
+              {isStaff ? <Radio className="w-7 h-7" /> : <Eye className="w-7 h-7" />}
+            </div>
+
+            {!isAuthenticated ? (
+              <>
+                <div className="space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#9C7125] text-white rounded">
+                    SFU Test Mode
+                  </span>
+                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
+                    Join {subject} (SFU Test)
+                  </h2>
+                  <p className="text-sm text-[#52605A]">
+                    Sign in to test Cloudflare Realtime SFU for{' '}
+                    <strong className="text-[#13201B]">{courseTitle}</strong>.
+                  </p>
+                </div>
+                {onSignIn && (
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold bg-[#0F4C3A] text-white rounded-lg hover:bg-[#0B3A2C] cursor-pointer"
+                  >
+                    <Video className="w-4 h-4" />
+                    Sign In to Join SFU Test
+                  </button>
+                )}
+              </>
+            ) : !workerUrl ? (
+              <div className="space-y-2">
+                <h2 className="font-serif text-xl font-semibold text-[#13201B]">
+                  SFU Worker URL Not Set
+                </h2>
+                <p className="text-sm text-[#52605A]">
+                  Set the public <code>VITE_SFU_WORKER_URL</code> environment variable before
+                  testing SFU mode. P2P remains available as the default classroom.
+                </p>
+              </div>
+            ) : isStaff ? (
+              <>
+                <div className="space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#9C7125] text-white rounded">
+                    SFU Presenter Test
+                  </span>
+                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
+                    Go Live — {subject}
+                  </h2>
+                  <p className="text-sm text-[#52605A]">
+                    Upload once to Cloudflare SFU so 50+ students can watch without peer-to-peer
+                    mesh load.
+                  </p>
+                </div>
+                <div className="space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={joining}
+                    onClick={() => void handleStartPresenter(false)}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold bg-[#B42318] text-white rounded-lg hover:bg-[#912018] disabled:opacity-60 cursor-pointer"
+                  >
+                    <Radio className="w-4 h-4" />
+                    {joining ? 'Starting SFU Broadcast...' : 'Start SFU Broadcast (Cam & Mic)'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={joining}
+                    onClick={() => void handleStartPresenter(true)}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#0F4C3A]/30 text-[#0F4C3A] bg-[#F9F9F7] rounded-lg hover:bg-[#E8F0ED] disabled:opacity-60 cursor-pointer"
+                  >
+                    <Mic className="w-4 h-4" />
+                    Start SFU — Voice Only
+                  </button>
+                  <button
+                    type="button"
+                    disabled={joining}
+                    onClick={() => void handleJoinViewer()}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#E2E5DE] text-[#13201B] bg-[#F9F9F7] rounded-lg hover:bg-[#F1F2EE] disabled:opacity-60 cursor-pointer"
+                  >
+                    <Eye className="w-4 h-4" />
+                    Join SFU as Viewer
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#9C7125] text-white rounded">
+                    SFU Student Test
+                  </span>
+                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
+                    Join {subject} Live
+                  </h2>
+                  <p className="text-sm text-[#52605A]">
+                    You will join with your <strong>microphone off</strong> and{' '}
+                    <strong>camera off</strong>. Raise your hand to ask your tutor for permission to
+                    speak.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={joining || effectiveRemoved}
+                  onClick={() => void handleJoinViewer()}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold bg-[#0F4C3A] text-white rounded-lg hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
+                >
+                  <Eye className="w-4 h-4" />
+                  {joining ? 'Joining SFU Test...' : 'Join Live Class (Muted & Cam Off)'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col justify-between p-3 sm:p-4 gap-3">
+          {!isStaff && (effectiveCanSpeak || effectiveCanCamera) && (
+            <div className="px-4 py-2 rounded-lg bg-[#0F4C3A] border border-[#6CE9A6]/40 text-white text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">
+                {effectiveCanSpeak && effectiveCanCamera
+                  ? 'Your tutor allowed you to use your microphone and camera.'
+                  : effectiveCanSpeak
+                    ? 'Your tutor allowed you to speak. Tap Unmute Mic below.'
+                    : 'Your tutor allowed you to turn on your camera.'}
+              </span>
+            </div>
+          )}
+
+          {/* Main Video Stage */}
+          {isStaff && !watchOnly && !featuredRemoteTile ? (
+            <div className="relative bg-[#0D1713] border border-[#B42318]/60 rounded-lg overflow-hidden min-h-[280px] sm:min-h-[380px] flex-1 flex items-center justify-center">
+              {hasPublishedCam || sharingScreen ? (
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className={`w-full h-full object-contain bg-black ${
+                    facingMode === 'user' && !sharingScreen ? 'scale-x-[-1]' : ''
+                  }`}
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-white/80 p-6 text-center">
+                  <div className="w-16 h-16 rounded-full bg-[#0F4C3A] border border-white/20 flex items-center justify-center font-serif text-2xl font-semibold text-white">
+                    {userName.trim().slice(0, 1).toUpperCase() || 'T'}
+                  </div>
+                  <p className="text-sm font-medium text-white/90">SFU Voice Broadcast Active</p>
+                </div>
+              )}
+              <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2">
+                <span className="px-2 py-0.5 text-[11px] font-medium bg-black/65 text-white rounded truncate">
+                  {userName} · {sharingScreen ? 'Sharing Screen' : 'Presenter (SFU)'}
+                </span>
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-black/65 text-white/90">
+                  {micMuted ? (
+                    <MicOff className="w-3 h-3 text-[#FDA29B]" />
+                  ) : (
+                    <Mic className="w-3 h-3 text-[#6CE9A6]" />
+                  )}
+                </span>
+              </div>
+            </div>
+          ) : featuredRemoteTile ? (
+            <SfuRemoteVideoTile
+              tile={featuredRemoteTile}
+              speakerMuted={speakerMuted}
+              connState={connState}
+              isFeatured
+            />
+          ) : (
+            <div className="flex-1 min-h-[280px] bg-[#0D1713] border border-white/10 rounded-lg flex flex-col items-center justify-center p-6 text-center space-y-3">
+              <div className="w-14 h-14 rounded-full bg-[#0F4C3A]/40 border border-white/15 flex items-center justify-center text-white/80">
+                <Radio className="w-6 h-6 animate-pulse" />
+              </div>
+              <p className="font-serif text-lg text-white">
+                {backendMissing
+                  ? 'Waiting for SFU Worker backend routes'
+                  : 'Waiting for your tutor to publish on SFU...'}
+              </p>
+              <p className="text-xs text-white/65 max-w-sm">
+                Connected via Cloudflare Realtime SFU polling. Stay on this screen and the tutor
+                broadcast will appear automatically once live.
+              </p>
+            </div>
+          )}
+
+          {/* Secondary tiles (permitted student speakers / presenter self-view) */}
+          {(secondaryRemoteTiles.length > 0 ||
+            (featuredRemoteTile && (hasPublishedCam || sharingScreen))) && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+              {featuredRemoteTile && (hasPublishedCam || sharingScreen) && (
+                <div className="relative bg-[#0D1713] border border-[#0F4C3A] rounded-lg overflow-hidden aspect-video flex items-center justify-center">
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className={`w-full h-full object-contain bg-black ${
+                      facingMode === 'user' && !sharingScreen ? 'scale-x-[-1]' : ''
+                    }`}
+                  />
+                  <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded">
+                    You
+                  </span>
+                </div>
+              )}
+              {secondaryRemoteTiles.map((tile) => (
+                <SfuRemoteVideoTile
+                  key={tile.tileKey}
+                  tile={tile}
+                  speakerMuted={speakerMuted}
+                  connState={connState}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Controls */}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => setSpeakerMuted((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                speakerMuted ? 'bg-[#B42318] text-white' : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              {speakerMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              <span className="hidden sm:inline">{speakerMuted ? 'Unmute Sound' : 'Sound On'}</span>
+            </button>
+
+            {effectiveCanSpeak && (
+              <button
+                type="button"
+                onClick={() => void handleToggleMic()}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                  micMuted || !hasPublishedMic
+                    ? 'bg-[#0F4C3A] text-white hover:bg-[#14634C]'
+                    : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                {micMuted || !hasPublishedMic ? (
+                  <MicOff className="w-4 h-4" />
+                ) : (
+                  <Mic className="w-4 h-4" />
+                )}
+                {!hasPublishedMic ? 'Unmute Mic' : micMuted ? 'Unmute Mic' : 'Mute Mic'}
+              </button>
+            )}
+
+            {effectiveCanCamera && (
+              <button
+                type="button"
+                onClick={() => void handleToggleCam()}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                  camOff || !hasPublishedCam
+                    ? 'bg-[#0F4C3A] text-white hover:bg-[#14634C]'
+                    : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                {camOff || !hasPublishedCam ? (
+                  <VideoOff className="w-4 h-4" />
+                ) : (
+                  <Video className="w-4 h-4" />
+                )}
+                {!hasPublishedCam ? 'Turn Cam On' : camOff ? 'Turn Cam On' : 'Pause Cam'}
+              </button>
+            )}
+
+            {effectiveCanCamera && hasPublishedCam && !camOff && !sharingScreen && (
+              <button
+                type="button"
+                onClick={() => void handleFlipCamera()}
+                title="Switch Front/Back Camera"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white/15 text-white hover:bg-white/25 rounded-lg cursor-pointer"
+              >
+                <SwitchCamera className="w-4 h-4" />
+                Flip
+              </button>
+            )}
+
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => void handleToggleScreenShare()}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                  sharingScreen ? 'bg-[#0F4C3A] text-white' : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                <MonitorUp className="w-4 h-4" />
+                <span className="hidden sm:inline">
+                  {sharingScreen ? 'Stop Sharing' : 'Share Screen'}
+                </span>
+              </button>
+            )}
+
+            {!isStaff && onToggleHand && (
+              <button
+                type="button"
+                onClick={onToggleHand}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                  handRaised ? 'bg-[#9C7125] text-white' : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                <Hand className="w-4 h-4" />
+                {handRaised ? 'Lower Hand' : 'Raise Hand'}
+              </button>
+            )}
+
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => setShowParticipantsBar((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                  showParticipantsBar ? 'bg-[#0F4C3A] text-white' : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span className="hidden sm:inline">
+                  Participants ({mergedParticipants.length})
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleReconnect()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white/15 text-white hover:bg-white/25 rounded-lg cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span className="hidden sm:inline">Reconnect</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void closePeerAndTracks(true, isStaff && !watchOnly)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#B42318] text-white hover:bg-[#912018] rounded-lg cursor-pointer"
+            >
+              <PhoneOff className="w-4 h-4" />
+              {isStaff && !watchOnly ? 'End Live Class' : 'Leave Class'}
+            </button>
+          </div>
+
+          {/* Tutor Moderation Panel with Separate Mic & Camera Controls */}
+          {isStaff && showParticipantsBar && (
+            <div className="bg-[#0D1713] border border-white/10 rounded-lg p-3 space-y-2 max-h-64 overflow-y-auto">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-white/65">
+                SFU Participants &amp; Permissions ({mergedParticipants.length})
+              </p>
+              {mergedParticipants.length === 0 ? (
+                <p className="text-xs text-white/55">No students have joined this room yet.</p>
+              ) : (
+                <div className="divide-y divide-white/10">
+                  {mergedParticipants.map((p) => {
+                    const peerIsHost = isHostRole(p.role);
+                    const busy = busyModerationUid === p.uid;
+                    return (
+                      <div
+                        key={p.uid}
+                        className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="font-medium text-white truncate">{p.name}</span>
+                          <span className="text-white/50 text-[11px]">{p.role}</span>
+                          <span
+                            className={`px-1.5 py-0.5 text-[10px] rounded font-semibold ${
+                              p.connected
+                                ? 'bg-[#0F4C3A] text-[#6CE9A6]'
+                                : 'bg-white/10 text-white/60'
+                            }`}
+                          >
+                            {p.connected ? 'SFU Connected' : 'Roster'}
+                          </span>
+                          {p.handRaised && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#9C7125] text-white rounded">
+                              Hand Raised
+                            </span>
+                          )}
+                        </div>
+                        {!peerIsHost && (
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleTutorSpeakToggle(p.uid, !(p.canSpeak && !p.forceMuted))
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded disabled:opacity-50 cursor-pointer ${
+                                p.canSpeak && !p.forceMuted
+                                  ? 'bg-white/15 text-white hover:bg-white/25'
+                                  : 'bg-[#0F4C3A] text-white hover:bg-[#14634C]'
+                              }`}
+                            >
+                              {p.canSpeak && !p.forceMuted ? (
+                                <>
+                                  <MicOff className="w-3 h-3" />
+                                  Mute Mic
+                                </>
+                              ) : (
+                                <>
+                                  <Mic className="w-3 h-3" />
+                                  Allow Mic
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleTutorCameraToggle(p.uid, !p.canPublishCamera)
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded disabled:opacity-50 cursor-pointer ${
+                                p.canPublishCamera
+                                  ? 'bg-white/15 text-white hover:bg-white/25'
+                                  : 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
+                              }`}
+                            >
+                              {p.canPublishCamera ? (
+                                <>
+                                  <CameraOff className="w-3 h-3" />
+                                  Revoke Cam
+                                </>
+                              ) : (
+                                <>
+                                  <Camera className="w-3 h-3" />
+                                  Allow Cam
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleTutorRemove(p.uid)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#B42318]/80 text-white rounded hover:bg-[#B42318] disabled:opacity-50 cursor-pointer"
+                            >
+                              <UserX className="w-3 h-3" />
+                              Remove
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

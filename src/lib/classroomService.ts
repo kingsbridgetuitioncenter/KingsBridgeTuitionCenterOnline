@@ -243,7 +243,7 @@ export function subscribeToClassroom(
 
   const participantsQuery = query(
     collection(db, 'classRooms', roomId, 'participants'),
-    limit(50),
+    limit(120),
   );
   unsubs.push(
     onSnapshot(

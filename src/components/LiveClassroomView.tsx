@@ -34,6 +34,13 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {BuiltInVideoPanel, type VideoCallState} from './BuiltInVideoPanel';
+import {SfuVideoPanel} from './SfuVideoPanel';
+import {
+  isSfuConfigured,
+  removeSfuParticipant,
+  setSfuCameraPermission,
+  setSfuSpeakingPermission,
+} from '../lib/sfuService';
 import type {ClassSession, ResourceItem} from '../types';
 import {
   clearBoardPage,
@@ -116,6 +123,15 @@ export function LiveClassroomView({
   onSignIn,
   initialStageMode = 'whiteboard',
 }: LiveClassroomViewProps) {
+  const sfuAvailable = isSfuConfigured();
+  const [useSfuTest, setUseSfuTest] = useState<boolean>(() => {
+    if (!sfuAvailable) return false;
+    try {
+      return new URLSearchParams(window.location.search).get('video') === 'sfu';
+    } catch {
+      return false;
+    }
+  });
   const [stageMode, setStageMode] = useState<'whiteboard' | 'video'>(initialStageMode);
   const [sideTab, setSideTab] = useState<'chat' | 'comments' | 'people' | 'resources'>('chat');
   const [linkCopied, setLinkCopied] = useState(false);
@@ -877,40 +893,84 @@ export function LiveClassroomView({
     );
   };
 
-  const handleAllowSpeak = (targetUid: string, allow: boolean) => {
+  const handleAllowSpeak = async (targetUid: string, allow: boolean): Promise<void> => {
     if (!isStaff || !isAuthenticated || !targetUid) return;
     setModerationBusyUid(targetUid);
     setModerationError('');
-    void setParticipantCanSpeak(roomId, targetUid, allow)
-      .catch((err) => {
-        console.error('Could not update speaking permission:', err);
-        setModerationError('Could not update speaking permission. Please try again.');
-      })
-      .finally(() => setModerationBusyUid(null));
+    try {
+      const tasks: Promise<unknown>[] = [setParticipantCanSpeak(roomId, targetUid, allow)];
+      if (sfuAvailable && useSfuTest) {
+        tasks.push(setSfuSpeakingPermission(roomId, targetUid, allow));
+      }
+      await Promise.all(tasks);
+    } catch (err) {
+      console.error('Could not update speaking permission:', err);
+      setModerationError(
+        err instanceof Error ? err.message : 'Could not update speaking permission. Please try again.',
+      );
+      throw err;
+    } finally {
+      setModerationBusyUid(null);
+    }
   };
 
-  const handleMuteParticipant = (targetUid: string) => {
-    if (!isStaff || !isAuthenticated || !targetUid) return;
+  const handleAllowCamera = async (targetUid: string, allowCamera: boolean): Promise<void> => {
+    if (!isStaff || !isAuthenticated || !targetUid || !sfuAvailable || !useSfuTest) return;
     setModerationBusyUid(targetUid);
     setModerationError('');
-    void setParticipantForceMuted(roomId, targetUid, true)
-      .catch((err) => {
-        console.error('Could not mute participant:', err);
-        setModerationError('Could not mute participant. Please try again.');
-      })
-      .finally(() => setModerationBusyUid(null));
+    try {
+      await setSfuCameraPermission(roomId, targetUid, allowCamera);
+    } catch (err) {
+      console.error('Could not update camera permission:', err);
+      setModerationError(
+        err instanceof Error ? err.message : 'Could not update camera permission.',
+      );
+      throw err;
+    } finally {
+      setModerationBusyUid(null);
+    }
   };
 
-  const handleRemoveParticipant = (targetUid: string) => {
+  const handleMuteParticipant = async (targetUid: string): Promise<void> => {
     if (!isStaff || !isAuthenticated || !targetUid) return;
     setModerationBusyUid(targetUid);
     setModerationError('');
-    void removeParticipantFromClass(roomId, targetUid)
-      .catch((err) => {
-        console.error('Could not remove participant:', err);
-        setModerationError('Could not remove participant. Please try again.');
-      })
-      .finally(() => setModerationBusyUid(null));
+    try {
+      const tasks: Promise<unknown>[] = [setParticipantForceMuted(roomId, targetUid, true)];
+      if (sfuAvailable && useSfuTest) {
+        tasks.push(setSfuSpeakingPermission(roomId, targetUid, false));
+      }
+      await Promise.all(tasks);
+    } catch (err) {
+      console.error('Could not mute participant:', err);
+      setModerationError(
+        err instanceof Error ? err.message : 'Could not mute participant. Please try again.',
+      );
+      throw err;
+    } finally {
+      setModerationBusyUid(null);
+    }
+  };
+
+  const handleRemoveParticipant = async (targetUid: string): Promise<void> => {
+    if (!isStaff || !isAuthenticated || !targetUid) return;
+    setModerationBusyUid(targetUid);
+    setModerationError('');
+    try {
+      const tasks: Promise<unknown>[] = [removeParticipantFromClass(roomId, targetUid)];
+      if (sfuAvailable && useSfuTest) {
+        tasks.push(removeSfuParticipant(roomId, targetUid));
+      }
+      await Promise.all(tasks);
+    } catch (err) {
+      console.error('Could not remove participant:', err);
+      setModerationError(
+        err instanceof Error ? err.message : 'Could not remove participant. Please try again.',
+      );
+      throw err;
+    } finally {
+      setModerationBusyUid(null);
+    }
   };
 
   const handlePostComment = async (e: React.FormEvent) => {
@@ -1665,30 +1725,92 @@ export function LiveClassroomView({
           </div>
           <div className={stageMode === 'video' ? 'flex-1 bg-[#13201B] flex flex-col' : 'hidden'}>
               {session.meetingProvider === 'Jitsi Built-In' ? (
-                <BuiltInVideoPanel
-                  roomId={roomId}
-                  subject={session.subject}
-                  courseTitle={session.courseTitle}
-                  userId={userId}
-                  userName={userName}
-                  userRole={userRole}
-                  isStaff={isStaff}
-                  isAdmin={isAdmin}
-                  isAuthenticated={isAuthenticated}
-                  onCallStateChange={setVideoCallState}
-                  onStartLiveClass={onStartLiveClass}
-                  onEndLiveClass={onEndLiveClass}
-                  onSignIn={onSignIn}
-                  handRaised={handRaised}
-                  onToggleHand={handleToggleHand}
-                  canSpeakByTutor={canSpeakByTutor}
-                  forceMutedByTutor={forceMutedByTutor}
-                  removedByTutor={removedByTutor}
-                  moderationParticipants={participants}
-                  onAllowSpeak={handleAllowSpeak}
-                  onMuteParticipant={handleMuteParticipant}
-                  onRemoveParticipant={handleRemoveParticipant}
-                />
+                <>
+                  {sfuAvailable && (isStaff || useSfuTest) && (
+                    <div className="px-3 py-1.5 bg-[#09110E] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/80">
+                      <span>
+                        Video Engine:{' '}
+                        <strong className="text-white">
+                          {useSfuTest ? 'Cloudflare SFU (Test Mode)' : 'P2P (Default)'}
+                        </strong>
+                      </span>
+                      <div className="inline-flex items-center p-0.5 bg-white/10 rounded">
+                        <button
+                          type="button"
+                          onClick={() => setUseSfuTest(false)}
+                          className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                            !useSfuTest ? 'bg-white text-[#13201B]' : 'text-white/75 hover:text-white'
+                          }`}
+                        >
+                          P2P (Default)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setUseSfuTest(true)}
+                          className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                            useSfuTest ? 'bg-[#9C7125] text-white' : 'text-white/75 hover:text-white'
+                          }`}
+                        >
+                          SFU (Test)
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {sfuAvailable && useSfuTest ? (
+                    <SfuVideoPanel
+                      key={`sfu-${roomId}`}
+                      roomId={roomId}
+                      subject={session.subject}
+                      courseTitle={session.courseTitle}
+                      userId={userId}
+                      userName={userName}
+                      userRole={userRole}
+                      isStaff={isStaff}
+                      isAdmin={isAdmin}
+                      isAuthenticated={isAuthenticated}
+                      onCallStateChange={setVideoCallState}
+                      onStartLiveClass={onStartLiveClass}
+                      onEndLiveClass={onEndLiveClass}
+                      onSignIn={onSignIn}
+                      handRaised={handRaised}
+                      onToggleHand={handleToggleHand}
+                      canSpeakByTutor={canSpeakByTutor}
+                      forceMutedByTutor={forceMutedByTutor}
+                      removedByTutor={removedByTutor}
+                      moderationParticipants={participants}
+                      onAllowSpeak={handleAllowSpeak}
+                      onAllowCamera={handleAllowCamera}
+                      onMuteParticipant={handleMuteParticipant}
+                      onRemoveParticipant={handleRemoveParticipant}
+                    />
+                  ) : (
+                    <BuiltInVideoPanel
+                      key={`p2p-${roomId}`}
+                      roomId={roomId}
+                      subject={session.subject}
+                      courseTitle={session.courseTitle}
+                      userId={userId}
+                      userName={userName}
+                      userRole={userRole}
+                      isStaff={isStaff}
+                      isAdmin={isAdmin}
+                      isAuthenticated={isAuthenticated}
+                      onCallStateChange={setVideoCallState}
+                      onStartLiveClass={onStartLiveClass}
+                      onEndLiveClass={onEndLiveClass}
+                      onSignIn={onSignIn}
+                      handRaised={handRaised}
+                      onToggleHand={handleToggleHand}
+                      canSpeakByTutor={canSpeakByTutor}
+                      forceMutedByTutor={forceMutedByTutor}
+                      removedByTutor={removedByTutor}
+                      moderationParticipants={participants}
+                      onAllowSpeak={handleAllowSpeak}
+                      onMuteParticipant={handleMuteParticipant}
+                      onRemoveParticipant={handleRemoveParticipant}
+                    />
+                  )}
+                </>
               ) : (
                 <div className="flex-1 flex items-center justify-center p-6 sm:p-8">
                   <div className="max-w-md w-full bg-white rounded-lg p-6 sm:p-8 text-center space-y-4">
@@ -1964,7 +2086,7 @@ export function LiveClassroomView({
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => handleMuteParticipant(p.userId)}
+                                onClick={() => void handleMuteParticipant(p.userId).catch(() => {})}
                                 className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold border border-[#E2E5DE] text-[#13201B] rounded hover:bg-[#F1F2EE] disabled:opacity-50 cursor-pointer"
                               >
                                 <MicOff className="w-3 h-3" />
@@ -1974,7 +2096,7 @@ export function LiveClassroomView({
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => handleAllowSpeak(p.userId, true)}
+                                onClick={() => void handleAllowSpeak(p.userId, true).catch(() => {})}
                                 className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] disabled:opacity-50 cursor-pointer"
                               >
                                 <Mic className="w-3 h-3" />
@@ -1984,7 +2106,7 @@ export function LiveClassroomView({
                             <button
                               type="button"
                               disabled={busy}
-                              onClick={() => handleRemoveParticipant(p.userId)}
+                              onClick={() => void handleRemoveParticipant(p.userId).catch(() => {})}
                               className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold border border-[#B42318]/30 text-[#B42318] bg-[#FEF3F2] rounded hover:bg-[#FEE4E2] disabled:opacity-50 cursor-pointer"
                             >
                               <UserX className="w-3 h-3" />

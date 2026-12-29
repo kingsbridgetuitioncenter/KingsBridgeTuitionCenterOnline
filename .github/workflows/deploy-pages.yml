@@ -45,6 +45,7 @@ jobs:
       - name: Build site
         env:
           VITE_BASE_PATH: ${{ steps.base.outputs.path }}
+          VITE_SFU_WORKER_URL: ${{ vars.VITE_SFU_WORKER_URL }}
         run: |
           npm run build
           cp dist/index.html dist/404.html
