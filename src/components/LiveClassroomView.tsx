@@ -1055,8 +1055,6 @@ export function LiveClassroomView({
                   <span className="w-2 h-2 rounded-full bg-[#B42318] animate-pulse" aria-label="Live" />
                 ) : (videoCallState.connectingCount || 0) > 0 ? (
                   <span className="w-2 h-2 rounded-full bg-[#F79009] animate-pulse" aria-label="Connecting" />
-                ) : (videoCallState.failedCount || 0) > 0 ? (
-                  <span className="w-2 h-2 rounded-full bg-[#7A271A]" aria-label="Not connected" />
                 ) : null
               ) : videoCallState.hasLiveBroadcaster ? (
                 <span className="w-2 h-2 rounded-full bg-[#B42318] animate-pulse" aria-label="Live" />

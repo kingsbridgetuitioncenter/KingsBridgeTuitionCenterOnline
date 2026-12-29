@@ -246,9 +246,9 @@ function RemoteVideoTile({
     : isFailed
       ? hasCustomTurnConfig()
         ? 'Could not connect audio/video on this network. Tap Reconnect to try again.'
-        : 'Connection failed after automatic relay retry. Tap Reconnect to try again.'
+        : 'Direct mobile connection blocked and no active TURN relay server is configured. Tap Reconnect or add free TURN credentials (ExpressTURN / Turnix).'
       : isReconnecting
-        ? tile.isRelayAttempt
+        ? tile.isRelayAttempt && hasCustomTurnConfig()
           ? 'Reconnecting via relay server...'
           : 'Connection dropped — reconnecting...'
         : 'Connecting audio & video...';
@@ -556,7 +556,8 @@ export function BuiltInVideoPanel({
         });
         if (!inCallRef.current || peersRef.current.get(peerUid) !== pc) return;
         await pc.setLocalDescription(offer);
-        await waitForIceGathering(pc, isRelay ? 8500 : 7000, isRelay);
+        const gatherTimeout = hasCustomTurnConfig() ? (isRelay ? 8500 : 7000) : 4500;
+        await waitForIceGathering(pc, gatherTimeout, isRelay && hasCustomTurnConfig());
         if (!inCallRef.current || peersRef.current.get(peerUid) !== pc) return;
         const finalSdp = pc.localDescription?.sdp || offer.sdp || '';
         await sendWebRtcSignal(roomId, {
@@ -740,9 +741,11 @@ export function BuiltInVideoPanel({
 
       const attempt = prevAttempts + 1;
       retryCountRef.current.set(peerUid, attempt);
-      const useRelay = attempt >= 2;
+      const useRelay = attempt >= 2 && hasCustomTurnConfig();
       if (useRelay) {
         peerModeRef.current.set(peerUid, 'relay');
+      } else {
+        peerModeRef.current.set(peerUid, 'all');
       }
       peerStatesRef.current.set(peerUid, 'reconnecting');
       syncTiles();
@@ -861,7 +864,8 @@ export function BuiltInVideoPanel({
           const answer = await pc.createAnswer();
           if (!inCallRef.current || peersRef.current.get(sig.fromUid) !== pc) return;
           await pc.setLocalDescription(answer);
-          await waitForIceGathering(pc, isRelay ? 8500 : 7000, isRelay);
+          const gatherTimeout = hasCustomTurnConfig() ? (isRelay ? 8500 : 7000) : 4500;
+          await waitForIceGathering(pc, gatherTimeout, isRelay && hasCustomTurnConfig());
           if (!inCallRef.current || peersRef.current.get(sig.fromUid) !== pc) return;
           const finalSdp = pc.localDescription?.sdp || answer.sdp || '';
           await sendWebRtcSignal(roomId, {
@@ -1526,12 +1530,14 @@ export function BuiltInVideoPanel({
 
   const handleReconnect = () => {
     setErrorMsg('');
+    const customTurnReady = hasCustomTurnConfig();
     peerMetaRef.current.forEach((peer) => {
       if (peer.uid === userId) return;
       if (watchOnlyRef.current && !isHostRole(peer.role) && !isBroadcastingPeer(peer)) return;
       const wasRelay = peerModeRef.current.get(peer.uid) === 'relay';
       const prevState = peerStatesRef.current.get(peer.uid);
-      const nextMode: 'all' | 'relay' = prevState === 'failed' && !wasRelay ? 'relay' : wasRelay ? 'all' : 'relay';
+      const nextMode: 'all' | 'relay' =
+        customTurnReady && prevState === 'failed' && !wasRelay ? 'relay' : 'all';
       closePeer(peer.uid, true);
       retryCountRef.current.set(peer.uid, 0);
       peerModeRef.current.set(peer.uid, nextMode);
@@ -1705,8 +1711,10 @@ export function BuiltInVideoPanel({
           <span>
             {hasCustomTurnConfig()
               ? 'Audio/video could not connect after automatic direct and relay retries.'
-              : 'Audio/video could not connect on this network. Automatic relay retry used the shared public fallback server.'}
-            {isStaff && !hasCustomTurnConfig() ? ' Configure dedicated TURN credentials for reliable mobile connections.' : ''}
+              : 'Mobile network blocked direct audio/video, and anonymous public OpenRelay TURN is currently unavailable/restricted.'}
+            {isStaff && !hasCustomTurnConfig()
+              ? ' Add free TURN credentials from ExpressTURN or Turnix (no credit card) in GitHub Secrets so LTE/mobile phones can relay reliably.'
+              : ''}
           </span>
           <button
             type="button"

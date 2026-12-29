@@ -108,25 +108,32 @@ export function hasCustomTurnConfig(): boolean {
 
 export function getRtcConfiguration(relayOnly = false): RTCConfiguration {
   const customTurn = getConfiguredTurnServers();
-  const iceServers: RTCIceServer[] = [
-    ...(relayOnly ? [] : DEFAULT_STUN_SERVERS),
-    ...(customTurn.length > 0 ? customTurn : FALLBACK_PUBLIC_TURN_SERVERS),
-  ];
-
-  // If relayOnly was requested and a custom config only had STUN URLs (unlikely), keep fallback TURN.
-  const hasTurn = iceServers.some((server) => {
+  const hasCustomTurn = customTurn.some((server) => {
     const u = Array.isArray(server.urls) ? server.urls[0] || '' : server.urls;
     return u.startsWith('turn:') || u.startsWith('turns:');
   });
-  if (!hasTurn) {
-    iceServers.push(...FALLBACK_PUBLIC_TURN_SERVERS);
-  }
+  // Only force strict relay-only mode when dedicated TURN credentials are configured.
+  // Anonymous public OpenRelay frequently rejects/times out, so forcing relay-only without
+  // a working TURN server drops ALL candidates (even STUN/direct ones that might succeed).
+  const enforceRelayOnly = relayOnly && hasCustomTurn;
+  const iceServers: RTCIceServer[] = [
+    ...(enforceRelayOnly ? [] : DEFAULT_STUN_SERVERS),
+    ...(customTurn.length > 0 ? customTurn : FALLBACK_PUBLIC_TURN_SERVERS),
+  ];
 
   return {
     iceCandidatePoolSize: 4,
-    iceTransportPolicy: relayOnly ? 'relay' : 'all',
+    iceTransportPolicy: enforceRelayOnly ? 'relay' : 'all',
     iceServers,
   };
+}
+
+export function sdpHasRelayCandidate(sdp: string): boolean {
+  return /\styp\s+relay\b/i.test(sdp);
+}
+
+export function sdpHasAnyCandidate(sdp: string): boolean {
+  return /^a=candidate:/im.test(sdp);
 }
 
 export const ICE_SERVERS: RTCConfiguration = getRtcConfiguration(false);
