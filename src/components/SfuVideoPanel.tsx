@@ -79,6 +79,7 @@ export interface SfuVideoPanelProps {
   onAllowCamera?: (targetUid: string, allowCamera: boolean) => Promise<void> | void;
   onMuteParticipant?: (targetUid: string) => Promise<void> | void;
   onRemoveParticipant?: (targetUid: string) => Promise<void> | void;
+  onFallbackToP2P?: (reason: string) => void;
 }
 
 interface PublishedLocalTrack {
@@ -342,6 +343,7 @@ export function SfuVideoPanel({
   onAllowCamera,
   onMuteParticipant,
   onRemoveParticipant,
+  onFallbackToP2P,
 }: SfuVideoPanelProps) {
   const workerUrl = getSfuWorkerUrl();
 
@@ -395,11 +397,13 @@ export function SfuVideoPanel({
   const backendMissingRef = useRef(false);
   const onStartLiveClassRef = useRef(onStartLiveClass);
   const onEndLiveClassRef = useRef(onEndLiveClass);
+  const onFallbackToP2PRef = useRef(onFallbackToP2P);
 
   useEffect(() => {
     onStartLiveClassRef.current = onStartLiveClass;
     onEndLiveClassRef.current = onEndLiveClass;
-  }, [onStartLiveClass, onEndLiveClass]);
+    onFallbackToP2PRef.current = onFallbackToP2P;
+  }, [onStartLiveClass, onEndLiveClass, onFallbackToP2P]);
 
   const effectiveCanSpeak = isStaff || (myCanSpeak && !myForceMuted);
   const effectiveCanCamera = isStaff || myCanPublishCamera;
@@ -541,7 +545,7 @@ export function SfuVideoPanel({
 
       if (markEnded) {
         await Promise.resolve(onEndLiveClassRef.current?.()).catch(() => {});
-        setEndedNotice('SFU test live class ended.');
+        setEndedNotice('Live class ended.');
       }
     },
     [isAuthenticated, roomId, stopPolling],
@@ -553,6 +557,15 @@ export function SfuVideoPanel({
         backendMissingRef.current = true;
         setBackendMissing(true);
         stopPolling();
+        setErrorMsg(err.message);
+        onFallbackToP2PRef.current?.('Cloudflare SFU routes are not deployed yet.');
+        return;
+      }
+      if (err.code === 'NETWORK_ERROR' || err.code === 'MISSING_WORKER_URL' || err.status === 503) {
+        stopPolling();
+        setErrorMsg(err.message);
+        onFallbackToP2PRef.current?.(err.message);
+        return;
       }
       setErrorMsg(err.message);
       return;
@@ -972,7 +985,7 @@ export function SfuVideoPanel({
   const connectSfuCore = useCallback(async (): Promise<string> => {
     if (!workerUrl) {
       throw new SfuApiError(
-        'VITE_SFU_WORKER_URL is not configured. Set it to your Cloudflare Worker URL to test SFU.',
+        'VITE_SFU_WORKER_URL is not configured. Using P2P fallback instead.',
         0,
         'MISSING_WORKER_URL',
         '',
@@ -1016,7 +1029,7 @@ export function SfuVideoPanel({
     setPartialNotice('');
     setEndedNotice('');
     if (!isAuthenticated) {
-      setErrorMsg('Please sign in through the portal to join the SFU test classroom.');
+      setErrorMsg('Please sign in through the portal to join the live classroom.');
       return;
     }
     if (effectiveRemoved) {
@@ -1400,13 +1413,13 @@ export function SfuVideoPanel({
   });
   const liveInviteUrl = `${window.location.origin}${window.location.pathname}?${liveParams.toString()}`;
   const whatsappInviteUrl = buildWhatsAppUrl(
-    `SFU TEST — Kingsbridge Tuition Center Portal\n${subject} (${courseTitle})\nTap to join:\n${liveInviteUrl}`,
+    `Kingsbridge Tuition Center Portal\n${subject} (${courseTitle})\nTap to join live class:\n${liveInviteUrl}`,
   );
 
   const handleCopyInvite = async () => {
     try {
       await navigator.clipboard.writeText(
-        `SFU TEST — Kingsbridge Tuition Center Portal (${subject})\n${liveInviteUrl}`,
+        `Kingsbridge Tuition Center Portal — ${subject}\n${liveInviteUrl}`,
       );
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 2400);
@@ -1420,8 +1433,8 @@ export function SfuVideoPanel({
       {/* Top Bar */}
       <div className="px-3 sm:px-4 py-2.5 bg-[#0D1713] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-white/85">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#9C7125] text-white rounded whitespace-nowrap">
-            SFU Test Mode
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap">
+            Cloudflare SFU
           </span>
           {inCall && connState === 'connected' ? (
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap">
@@ -1444,23 +1457,25 @@ export function SfuVideoPanel({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowDiagnostics((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
-              showDiagnostics ? 'bg-[#0F4C3A] text-white' : 'text-white/90 bg-white/10 hover:bg-white/20'
-            }`}
-          >
-            <Activity className="w-3 h-3" />
-            Diagnostics
-          </button>
+          {isStaff && (
+            <button
+              type="button"
+              onClick={() => setShowDiagnostics((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
+                showDiagnostics ? 'bg-[#0F4C3A] text-white' : 'text-white/90 bg-white/10 hover:bg-white/20'
+              }`}
+            >
+              <Activity className="w-3 h-3" />
+              Diagnostics
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopyInvite}
             className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/90 bg-white/10 hover:bg-white/20 rounded cursor-pointer whitespace-nowrap"
           >
             {copiedLink ? <Check className="w-3 h-3 text-[#6CE9A6]" /> : <Copy className="w-3 h-3" />}
-            {copiedLink ? 'Copied!' : 'Copy SFU Test Link'}
+            {copiedLink ? 'Copied!' : 'Copy Class Link'}
           </button>
           <a
             href={whatsappInviteUrl}
@@ -1501,10 +1516,21 @@ export function SfuVideoPanel({
       )}
 
       {backendMissing && (
-        <div className="px-4 py-2.5 bg-[#FDF4E3] border-b border-[#9C7125]/40 text-xs font-medium text-[#7A5616]">
-          SFU backend endpoints (<code>/api/rooms/{roomId}/sfu/*</code>) are not deployed yet on{' '}
-          <code>vptu-live-classroom</code>. Switch back to <strong>P2P (Default)</strong> to run
-          live classes until the Worker SFU routes are deployed.
+        <div className="px-4 py-2.5 bg-[#FDF4E3] border-b border-[#9C7125]/40 text-xs font-medium text-[#7A5616] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Cloudflare SFU endpoints (<code>/api/rooms/{roomId}/sfu/*</code>) are temporarily
+            unavailable on <code>vptu-live-classroom</code>. Switch to <strong>P2P Fallback</strong>{' '}
+            to continue the live class.
+          </span>
+          {onFallbackToP2P && (
+            <button
+              type="button"
+              onClick={() => onFallbackToP2P('Switched to P2P fallback manually.')}
+              className="px-2.5 py-1 text-[11px] font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] cursor-pointer shrink-0"
+            >
+              Use P2P Fallback
+            </button>
+          )}
         </div>
       )}
 
@@ -1536,14 +1562,14 @@ export function SfuVideoPanel({
             {!isAuthenticated ? (
               <>
                 <div className="space-y-1.5">
-                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#9C7125] text-white rounded">
-                    SFU Test Mode
+                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#0F4C3A] text-white rounded">
+                    Cloudflare SFU
                   </span>
                   <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
-                    Join {subject} (SFU Test)
+                    Join {subject} Live
                   </h2>
                   <p className="text-sm text-[#52605A]">
-                    Sign in to test Cloudflare Realtime SFU for{' '}
+                    Sign in to join the live classroom for{' '}
                     <strong className="text-[#13201B]">{courseTitle}</strong>.
                   </p>
                 </div>
@@ -1554,7 +1580,7 @@ export function SfuVideoPanel({
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold bg-[#0F4C3A] text-white rounded-lg hover:bg-[#0B3A2C] cursor-pointer"
                   >
                     <Video className="w-4 h-4" />
-                    Sign In to Join SFU Test
+                    Sign In to Join Live Class
                   </button>
                 )}
               </>
@@ -1564,15 +1590,15 @@ export function SfuVideoPanel({
                   SFU Worker URL Not Set
                 </h2>
                 <p className="text-sm text-[#52605A]">
-                  Set the public <code>VITE_SFU_WORKER_URL</code> environment variable before
-                  testing SFU mode. P2P remains available as the default classroom.
+                  Set the public <code>VITE_SFU_WORKER_URL</code> environment variable to enable
+                  Cloudflare SFU. P2P fallback remains available.
                 </p>
               </div>
             ) : isStaff ? (
               <>
                 <div className="space-y-1.5">
-                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#9C7125] text-white rounded">
-                    SFU Presenter Test
+                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#0F4C3A] text-white rounded">
+                    Cloudflare SFU
                   </span>
                   <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
                     Go Live — {subject}
@@ -1590,7 +1616,7 @@ export function SfuVideoPanel({
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold bg-[#B42318] text-white rounded-lg hover:bg-[#912018] disabled:opacity-60 cursor-pointer"
                   >
                     <Radio className="w-4 h-4" />
-                    {joining ? 'Starting SFU Broadcast...' : 'Start SFU Broadcast (Cam & Mic)'}
+                    {joining ? 'Starting Broadcast...' : 'Start Broadcast (Cam & Mic)'}
                   </button>
                   <button
                     type="button"
@@ -1599,7 +1625,7 @@ export function SfuVideoPanel({
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#0F4C3A]/30 text-[#0F4C3A] bg-[#F9F9F7] rounded-lg hover:bg-[#E8F0ED] disabled:opacity-60 cursor-pointer"
                   >
                     <Mic className="w-4 h-4" />
-                    Start SFU — Voice Only
+                    Start Broadcast — Voice Only
                   </button>
                   <button
                     type="button"
@@ -1608,15 +1634,15 @@ export function SfuVideoPanel({
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#E2E5DE] text-[#13201B] bg-[#F9F9F7] rounded-lg hover:bg-[#F1F2EE] disabled:opacity-60 cursor-pointer"
                   >
                     <Eye className="w-4 h-4" />
-                    Join SFU as Viewer
+                    Join as Viewer
                   </button>
                 </div>
               </>
             ) : (
               <>
                 <div className="space-y-1.5">
-                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#9C7125] text-white rounded">
-                    SFU Student Test
+                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#0F4C3A] text-white rounded">
+                    Cloudflare SFU
                   </span>
                   <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
                     Join {subject} Live
@@ -1634,7 +1660,7 @@ export function SfuVideoPanel({
                   className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold bg-[#0F4C3A] text-white rounded-lg hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
                 >
                   <Eye className="w-4 h-4" />
-                  {joining ? 'Joining SFU Test...' : 'Join Live Class (Muted & Cam Off)'}
+                  {joining ? 'Joining Live Class...' : 'Join Live Class (Muted & Cam Off)'}
                 </button>
               </>
             )}

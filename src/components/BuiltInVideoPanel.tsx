@@ -522,17 +522,17 @@ export function BuiltInVideoPanel({
   );
 
   const attachOutgoingTrack = useCallback(
-    (pc: RTCPeerConnection, kind: 'audio' | 'video', track: MediaStreamTrack, stream: MediaStream) => {
+    async (pc: RTCPeerConnection, kind: 'audio' | 'video', track: MediaStreamTrack, stream: MediaStream) => {
       const existingTransceiver = pc
         .getTransceivers()
         .find((tr) => tr.receiver?.track?.kind === kind || tr.sender?.track?.kind === kind);
       if (existingTransceiver) {
-        void existingTransceiver.sender.replaceTrack(track);
         if (existingTransceiver.direction === 'recvonly') {
           existingTransceiver.direction = 'sendrecv';
         } else if (existingTransceiver.direction === 'inactive') {
           existingTransceiver.direction = 'sendonly';
         }
+        await existingTransceiver.sender.replaceTrack(track).catch(() => {});
         return;
       }
       pc.addTrack(track, stream);
@@ -540,32 +540,42 @@ export function BuiltInVideoPanel({
     [],
   );
 
-  const attachLocalTracks = useCallback((pc: RTCPeerConnection, isOffer: boolean) => {
+  const attachLocalTracks = useCallback(async (pc: RTCPeerConnection, isOffer: boolean) => {
     const existingKinds = new Set(pc.getSenders().map((s) => s.track?.kind).filter(Boolean));
     const localStream = localStreamRef.current;
     const activeScreenTrack = screenStreamRef.current?.getVideoTracks()[0];
+    const tasks: Promise<void>[] = [];
 
     if (localStream) {
       localStream.getTracks().forEach((track) => {
         if (track.kind === 'video' && activeScreenTrack) {
           if (!existingKinds.has('video')) {
-            attachOutgoingTrack(pc, 'video', activeScreenTrack, screenStreamRef.current || localStream);
+            tasks.push(
+              attachOutgoingTrack(pc, 'video', activeScreenTrack, screenStreamRef.current || localStream),
+            );
             existingKinds.add('video');
           }
         } else if (!existingKinds.has(track.kind)) {
-          attachOutgoingTrack(pc, track.kind === 'video' ? 'video' : 'audio', track, localStream);
+          tasks.push(
+            attachOutgoingTrack(pc, track.kind === 'video' ? 'video' : 'audio', track, localStream),
+          );
           existingKinds.add(track.kind);
         }
       });
     }
     if (activeScreenTrack && !existingKinds.has('video')) {
-      attachOutgoingTrack(
-        pc,
-        'video',
-        activeScreenTrack,
-        screenStreamRef.current || localStream || new MediaStream([activeScreenTrack]),
+      tasks.push(
+        attachOutgoingTrack(
+          pc,
+          'video',
+          activeScreenTrack,
+          screenStreamRef.current || localStream || new MediaStream([activeScreenTrack]),
+        ),
       );
       existingKinds.add('video');
+    }
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
     }
     if (isOffer && pc.getTransceivers().length === 0) {
       // Viewer mode: explicitly request to receive teacher video & audio with zero camera/mic needed
@@ -585,6 +595,8 @@ export function BuiltInVideoPanel({
       const isRelay = peerModeRef.current.get(peerUid) === 'relay';
       const hasTurn = turnConfigRef.current.turnConfigured;
       try {
+        await attachLocalTracks(pc, true);
+        if (!inCallRef.current || peersRef.current.get(peerUid) !== pc) return;
         const offer = await pc.createOffer({
           offerToReceiveAudio: true,
           offerToReceiveVideo: true,
@@ -614,13 +626,13 @@ export function BuiltInVideoPanel({
         makingOfferRef.current.delete(peerUid);
       }
     },
-    [roomId, syncTiles, userId, userName, userRole],
+    [attachLocalTracks, roomId, syncTiles, userId, userName, userRole],
   );
 
   const scheduleRecoveryRef = useRef<(peerUid: string) => void>(() => {});
 
   const createPeerConnection = useCallback(
-    (peerUid: string, isOffer: boolean, forceMode?: 'all' | 'relay'): RTCPeerConnection => {
+    (peerUid: string, _isOffer: boolean, forceMode?: 'all' | 'relay'): RTCPeerConnection => {
       clearPeerTimers(peerUid);
       const existing = peersRef.current.get(peerUid);
       if (existing) {
@@ -637,7 +649,6 @@ export function BuiltInVideoPanel({
       peerGenRef.current.set(peerUid, gen);
 
       const pc = new RTCPeerConnection(buildRtcConfiguration(turnConfigRef.current, mode === 'relay'));
-      attachLocalTracks(pc, isOffer);
 
       const remoteStream = new MediaStream();
       remoteStreamsRef.current.set(peerUid, remoteStream);
@@ -767,7 +778,7 @@ export function BuiltInVideoPanel({
       armWatchdog(15000);
       return pc;
     },
-    [attachLocalTracks, clearPeerTimers, syncTiles],
+    [clearPeerTimers, syncTiles],
   );
 
   const schedulePeerRecovery = useCallback(
@@ -902,7 +913,8 @@ export function BuiltInVideoPanel({
           const hasTurn = turnConfigRef.current.turnConfigured;
           signalingStageRef.current.set(sig.fromUid, 'offer-received');
           await pc.setRemoteDescription({type: 'offer', sdp: sig.sdp});
-          attachLocalTracks(pc, false);
+          await attachLocalTracks(pc, false);
+          if (!inCallRef.current || peersRef.current.get(sig.fromUid) !== pc) return;
           const answer = await pc.createAnswer();
           if (!inCallRef.current || peersRef.current.get(sig.fromUid) !== pc) return;
           await pc.setLocalDescription(answer);
@@ -1296,9 +1308,9 @@ export function BuiltInVideoPanel({
       setMicMuted(nextMicMuted);
       setLocalStreamVersion((v) => v + 1);
 
-      peersRef.current.forEach((pc) => {
-        attachOutgoingTrack(pc, 'video', videoTrack, activeStream);
-      });
+      await Promise.allSettled(
+        Array.from(peersRef.current.values()).map((pc) => attachOutgoingTrack(pc, 'video', videoTrack, activeStream)),
+      );
 
       await upsertVideoPeer(roomId, {
         uid: userId,
@@ -1309,6 +1321,12 @@ export function BuiltInVideoPanel({
         camOff: false,
       });
       await renegotiateWithAllPeers();
+      // Connect any peers that were skipped while in watch-only mode (prevents UID deadlock)
+      peerMetaRef.current.forEach((peer) => {
+        if (peer.uid !== userId && userId > peer.uid && !peersRef.current.has(peer.uid)) {
+          void sendOfferTo(peer);
+        }
+      });
     } catch (err) {
       const name = (err as {name?: string})?.name || '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
@@ -1365,9 +1383,9 @@ export function BuiltInVideoPanel({
       setMicMuted(false);
       setLocalStreamVersion((v) => v + 1);
 
-      peersRef.current.forEach((pc) => {
-        attachOutgoingTrack(pc, 'audio', audioTrack, activeStream);
-      });
+      await Promise.allSettled(
+        Array.from(peersRef.current.values()).map((pc) => attachOutgoingTrack(pc, 'audio', audioTrack, activeStream)),
+      );
 
       await upsertVideoPeer(roomId, {
         uid: userId,
@@ -1378,6 +1396,12 @@ export function BuiltInVideoPanel({
         camOff: nextCamOff,
       });
       await renegotiateWithAllPeers();
+      // Connect any peers that were skipped while in watch-only mode (prevents UID deadlock)
+      peerMetaRef.current.forEach((peer) => {
+        if (peer.uid !== userId && userId > peer.uid && !peersRef.current.has(peer.uid)) {
+          void sendOfferTo(peer);
+        }
+      });
     } catch {
       setErrorMsg('Microphone permission was blocked. Allow microphone access in your browser address bar.');
     }
@@ -1646,8 +1670,10 @@ export function BuiltInVideoPanel({
   const hasLiveLocalAudio = Boolean(
     localStreamRef.current?.getAudioTracks().some((t) => t.readyState === 'live'),
   );
-  // Always keep connected host/staff tiles mounted even if temporarily muted so audio never disconnects!
-  const activeRemoteTiles = remoteTiles.filter((t) => t.isBroadcasting || t.isHost);
+  // Always keep connected host/staff tiles and any peer with live audio/video mounted so sound never disconnects
+  const activeRemoteTiles = remoteTiles.filter(
+    (t) => t.isBroadcasting || t.isHost || t.hasLiveAudioTrack || t.hasLiveVideoTrack,
+  );
   const featuredHostTile =
     remoteTiles.find((t) => t.isHost && t.isBroadcasting) ||
     remoteTiles.find((t) => t.isHost) ||
@@ -1660,6 +1686,7 @@ export function BuiltInVideoPanel({
   const gridTiles = showRemoteAsMainStage
     ? activeRemoteTiles.filter((t) => t.uid !== featuredHostTile?.uid)
     : activeRemoteTiles;
+  const watchOnlyExtraTiles = activeRemoteTiles.filter((t) => t.uid !== featuredHostTile?.uid);
 
   const liveParams = new URLSearchParams({
     view: 'live',
@@ -2087,6 +2114,13 @@ export function BuiltInVideoPanel({
               <p className="text-xs text-white/65 max-w-sm">
                 Stay on this screen — as soon as your tutor taps <strong>Go Live Now</strong>, their video and voice will start automatically here.
               </p>
+            </div>
+          )}
+          {watchOnlyExtraTiles.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+              {watchOnlyExtraTiles.map((tile) => (
+                <RemoteVideoTile key={tile.uid} tile={tile} speakerMuted={speakerMuted} />
+              ))}
             </div>
           )}
 

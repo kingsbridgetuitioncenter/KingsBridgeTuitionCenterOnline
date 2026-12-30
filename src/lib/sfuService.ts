@@ -142,7 +142,7 @@ async function getFirebaseIdToken(forceRefresh = false): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     throw new SfuApiError(
-      'Please sign in through the portal before joining the SFU test classroom.',
+      'Please sign in through the portal before joining the live classroom.',
       401,
       'NOT_SIGNED_IN',
       'auth',
@@ -272,7 +272,7 @@ async function sfuRequest<T>(
 
     if (resp.status === 404 && path.includes('/sfu/')) {
       throw new SfuApiError(
-        `Worker SFU endpoint ${path} is not deployed yet on vptu-live-classroom. Keep using P2P until the SFU backend routes are deployed.`,
+        `Cloudflare SFU endpoint ${path} is temporarily unavailable on vptu-live-classroom. Switching to P2P fallback.`,
         404,
         'SFU_ENDPOINT_MISSING',
         path,
