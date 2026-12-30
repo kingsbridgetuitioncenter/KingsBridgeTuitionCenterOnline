@@ -299,11 +299,16 @@
     },
     "ClassRoom": {
       "title": "ClassRoom",
-      "description": "Live classroom state document for board theme and sync metadata.",
+      "description": "Live classroom state document for board theme, recording status, and sync metadata.",
       "type": "object",
       "properties": {
         "roomId": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+$", "maxLength": 64},
         "boardTheme": {"type": "string", "enum": ["whiteboard", "chalkboard", "grid"]},
+        "isRecording": {"type": "boolean"},
+        "recordingByUid": {"type": "string", "pattern": "^[a-zA-Z0-9_-]*$", "maxLength": 128},
+        "recordingByName": {"type": "string", "maxLength": 80},
+        "recordingStartedAt": {"type": "number"},
+        "recordingStoppedAt": {"type": "number"},
         "updatedAt": {"type": "string", "format": "date-time"}
       },
       "required": ["roomId", "boardTheme", "updatedAt"]

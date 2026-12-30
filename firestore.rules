@@ -337,9 +337,14 @@ service cloud.firestore {
 
     function isValidClassRoom(data) {
       return data.keys().hasAll(['roomId', 'boardTheme', 'updatedAt'])
-        && data.keys().hasOnly(['roomId', 'boardTheme', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'boardTheme', 'isRecording', 'recordingByUid', 'recordingByName', 'recordingStartedAt', 'recordingStoppedAt', 'updatedAt'])
         && isValidId(data.roomId) && data.roomId.size() <= 64
         && data.boardTheme in ['whiteboard', 'chalkboard', 'grid']
+        && (!('isRecording' in data) || data.isRecording is bool)
+        && (!('recordingByUid' in data) || (data.recordingByUid is string && (data.recordingByUid == '' || isValidId(data.recordingByUid))))
+        && (!('recordingByName' in data) || isStrMax(data.recordingByName, 80))
+        && (!('recordingStartedAt' in data) || (data.recordingStartedAt is number && data.recordingStartedAt >= 0))
+        && (!('recordingStoppedAt' in data) || (data.recordingStoppedAt is number && data.recordingStoppedAt >= 0))
         && data.updatedAt is timestamp;
     }
 
@@ -738,12 +743,14 @@ service cloud.firestore {
       allow create: if isStaff() && isValidId(roomId) && roomId.size() <= 64
         && isValidClassRoom(incoming())
         && incoming().roomId == roomId
+        && (!('isRecording' in incoming()) || incoming().isRecording == false || ('recordingByUid' in incoming() && incoming().recordingByUid == request.auth.uid))
         && incoming().updatedAt == request.time;
       allow update: if isStaff() && isValidId(roomId) && roomId.size() <= 64
         && isValidClassRoom(incoming())
         && incoming().roomId == existing().roomId
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['boardTheme', 'updatedAt']);
+        && (!('isRecording' in incoming()) || incoming().isRecording == false || ('recordingByUid' in incoming() && incoming().recordingByUid == request.auth.uid) || ('isRecording' in existing() && existing().isRecording == true && 'recordingByUid' in existing() && 'recordingByUid' in incoming() && incoming().recordingByUid == existing().recordingByUid))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['boardTheme', 'isRecording', 'recordingByUid', 'recordingByName', 'recordingStartedAt', 'recordingStoppedAt', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(roomId);
 
       match /boardPage/{pageDocId} {

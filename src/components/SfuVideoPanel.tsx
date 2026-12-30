@@ -5,6 +5,8 @@ import {
   CameraOff,
   Check,
   Copy,
+  Disc,
+  Download,
   Eye,
   Hand,
   Maximize2,
@@ -14,6 +16,7 @@ import {
   PhoneOff,
   Radio,
   RefreshCw,
+  Square,
   SwitchCamera,
   UserX,
   Users,
@@ -21,8 +24,21 @@ import {
   VideoOff,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import {buildWhatsAppUrl} from '../lib/catalog';
+import {
+  ClassroomRecorder,
+  detectRecordingFormat,
+  formatRecordingBytes,
+  formatRecordingDuration,
+  triggerBlobDownload,
+  type RecordingBoardSnapshot,
+  type RecordingFormatInfo,
+  type RecordingResult,
+  type RecordingSourcesSnapshot,
+} from '../lib/classroomRecorder';
+import type {ClassroomRecordingState} from '../lib/classroomService';
 import type {VideoCallState} from './BuiltInVideoPanel';
 import {
   SfuApiError,
@@ -79,6 +95,11 @@ export interface SfuVideoPanelProps {
   onAllowCamera?: (targetUid: string, allowCamera: boolean) => Promise<void> | void;
   onMuteParticipant?: (targetUid: string) => Promise<void> | void;
   onRemoveParticipant?: (targetUid: string) => Promise<void> | void;
+  recordingState?: ClassroomRecordingState;
+  onSetRecordingState?: (state: ClassroomRecordingState) => Promise<void>;
+  onLocalRecordingChange?: (active: boolean) => void;
+  registerStopRecordingHandler?: (handler: (() => Promise<void>) | null) => void;
+  getBoardSnapshot?: () => RecordingBoardSnapshot;
 }
 
 interface PublishedLocalTrack {
@@ -342,6 +363,11 @@ export function SfuVideoPanel({
   onAllowCamera,
   onMuteParticipant,
   onRemoveParticipant,
+  recordingState,
+  onSetRecordingState,
+  onLocalRecordingChange,
+  registerStopRecordingHandler,
+  getBoardSnapshot,
 }: SfuVideoPanelProps) {
   const workerUrl = getSfuWorkerUrl();
 
@@ -367,6 +393,16 @@ export function SfuVideoPanel({
   const [showParticipantsBar, setShowParticipantsBar] = useState(isStaff);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [busyModerationUid, setBusyModerationUid] = useState<string | null>(null);
+  const [recordingActive, setRecordingActive] = useState(false);
+  const [recordingBusy, setRecordingBusy] = useState(false);
+  const [showRecordConfirm, setShowRecordConfirm] = useState(false);
+  const [recordingElapsedMs, setRecordingElapsedMs] = useState(0);
+  const [recordingFormat, setRecordingFormat] = useState<RecordingFormatInfo>(() =>
+    detectRecordingFormat(),
+  );
+  const [recordingNotice, setRecordingNotice] = useState('');
+  const [recordingError, setRecordingError] = useState('');
+  const [savedRecording, setSavedRecording] = useState<RecordingResult | null>(null);
 
   const [sfuParticipants, setSfuParticipants] = useState<SfuParticipant[]>([]);
   const [remoteTracksList, setRemoteTracksList] = useState<SfuPublishedTrack[]>([]);
@@ -397,15 +433,40 @@ export function SfuVideoPanel({
   const backendMissingRef = useRef(false);
   const onStartLiveClassRef = useRef(onStartLiveClass);
   const onEndLiveClassRef = useRef(onEndLiveClass);
+  const onSetRecordingStateRef = useRef(onSetRecordingState);
+  const onLocalRecordingChangeRef = useRef(onLocalRecordingChange);
+  const getBoardSnapshotRef = useRef(getBoardSnapshot);
+  const recorderRef = useRef<ClassroomRecorder | null>(null);
+  const recordingActiveRef = useRef(false);
+  const recordingBusyRef = useRef(false);
+  const recordingStartTimeRef = useRef(0);
   const lastJoinModeRef = useRef<'viewer' | 'presenter-av' | 'presenter-audio'>('viewer');
   const desiredMicMutedRef = useRef(true);
   const micBusyRef = useRef(false);
   const effectiveCanSpeakRef = useRef(isStaff);
+  const subjectRef = useRef(subject);
+  const courseTitleRef = useRef(courseTitle);
+  const userNameRef = useRef(userName);
 
   useEffect(() => {
     onStartLiveClassRef.current = onStartLiveClass;
     onEndLiveClassRef.current = onEndLiveClass;
-  }, [onStartLiveClass, onEndLiveClass]);
+    onSetRecordingStateRef.current = onSetRecordingState;
+    onLocalRecordingChangeRef.current = onLocalRecordingChange;
+    getBoardSnapshotRef.current = getBoardSnapshot;
+    subjectRef.current = subject;
+    courseTitleRef.current = courseTitle;
+    userNameRef.current = userName;
+  }, [
+    courseTitle,
+    getBoardSnapshot,
+    onEndLiveClass,
+    onLocalRecordingChange,
+    onSetRecordingState,
+    onStartLiveClass,
+    subject,
+    userName,
+  ]);
 
   const effectiveCanSpeak = isStaff || (myCanSpeak && !myForceMuted && !forceMutedByTutor);
   const effectiveCanCamera = isStaff || myCanPublishCamera;
@@ -487,8 +548,295 @@ export function SfuVideoPanel({
     }
   }, []);
 
+  const buildRecordingSnapshot = useCallback((): RecordingSourcesSnapshot => {
+    const videoSources: RecordingSourcesSnapshot['videoSources'] = [];
+    const audioSources: RecordingSourcesSnapshot['audioSources'] = [];
+
+    const localScreen = publishedRef.current.get('screen');
+    if (localScreen && localScreen.track.readyState === 'live') {
+      videoSources.push({
+        key: 'local:screen',
+        label: `${userNameRef.current || 'Tutor'} (You)`,
+        isScreen: true,
+        isHost: isStaff,
+        isLocal: true,
+        track: localScreen.track,
+      });
+    }
+    const localCam = publishedRef.current.get('camera');
+    if (localCam && localCam.track.readyState === 'live') {
+      videoSources.push({
+        key: 'local:camera',
+        label: `${userNameRef.current || 'Tutor'} (You)`,
+        isScreen: false,
+        isHost: isStaff,
+        isLocal: true,
+        track: localCam.track,
+      });
+    }
+    const localMic = publishedRef.current.get('mic');
+    if (localMic && localMic.track.readyState === 'live') {
+      audioSources.push({
+        key: 'local:mic',
+        track: localMic.track,
+        isLocal: true,
+      });
+    }
+
+    const tileMeta = new Map<string, {name: string; isScreen: boolean; isHost: boolean}>();
+    subscribedRef.current.forEach((meta) => {
+      if (!tileMeta.has(meta.tileKey)) {
+        tileMeta.set(meta.tileKey, {
+          name: meta.ownerName,
+          isScreen: meta.purpose === 'screen',
+          isHost: isHostRole(meta.ownerRole),
+        });
+      }
+    });
+
+    remoteStreamsRef.current.forEach((stream, tileKey) => {
+      const meta = tileMeta.get(tileKey);
+      stream.getVideoTracks().forEach((track) => {
+        if (track.readyState !== 'live') return;
+        videoSources.push({
+          key: `remote:${tileKey}:v:${track.id}`,
+          label: meta?.name || 'Participant',
+          isScreen: Boolean(meta?.isScreen),
+          isHost: Boolean(meta?.isHost),
+          isLocal: false,
+          track,
+        });
+      });
+      stream.getAudioTracks().forEach((track) => {
+        if (track.readyState !== 'live') return;
+        audioSources.push({
+          key: `remote:${tileKey}:a:${track.id}`,
+          track,
+          isLocal: false,
+        });
+      });
+    });
+
+    const board = getBoardSnapshotRef.current?.() || {
+      stageMode: 'video',
+      canvas: null,
+      pdfImageUrl: null,
+      pdfWidth: 0,
+      pdfHeight: 0,
+      boardTitle: '',
+      boardPageNumber: 1,
+      boardTotalPages: 1,
+      boardTheme: 'whiteboard',
+    };
+
+    return {
+      subject: subjectRef.current,
+      courseTitle: courseTitleRef.current,
+      videoSources,
+      audioSources,
+      board,
+    };
+  }, [isStaff]);
+
+  const stopRecordingInternal = useCallback(async () => {
+    if (recordingBusyRef.current) return;
+    const recorder = recorderRef.current;
+    if (!recorder || !recordingActiveRef.current) return;
+
+    recordingBusyRef.current = true;
+    setRecordingBusy(true);
+    setRecordingError('');
+    try {
+      const result = await recorder.stop();
+      recordingActiveRef.current = false;
+      setRecordingActive(false);
+      onLocalRecordingChangeRef.current?.(false);
+      setRecordingElapsedMs(0);
+      setRecordingNotice('');
+      setSavedRecording((prev) => {
+        if (prev?.objectUrl) {
+          try {
+            URL.revokeObjectURL(prev.objectUrl);
+          } catch {
+            // ignore
+          }
+        }
+        return result;
+      });
+      if (!result.downloadTriggered) {
+        setRecordingError(
+          'Recording finished, but automatic download was blocked by the browser. Click Download Recording below.',
+        );
+      }
+      await onSetRecordingStateRef.current?.({
+        isRecording: false,
+        recordingByUid: userId,
+        recordingByName: userNameRef.current || 'Tutor',
+        recordingStartedAt: recordingStartTimeRef.current,
+        recordingStoppedAt: Date.now(),
+      }).catch((err) => {
+        console.error('Could not clear Firestore recording state:', err);
+      });
+    } catch (err) {
+      recordingActiveRef.current = false;
+      setRecordingActive(false);
+      onLocalRecordingChangeRef.current?.(false);
+      setRecordingElapsedMs(0);
+      setRecordingError(
+        err instanceof Error
+          ? err.message
+          : 'Could not finalize the recording. Nothing was marked as saved.',
+      );
+      await onSetRecordingStateRef.current?.({
+        isRecording: false,
+        recordingByUid: userId,
+        recordingByName: userNameRef.current || 'Tutor',
+        recordingStartedAt: recordingStartTimeRef.current,
+        recordingStoppedAt: Date.now(),
+      }).catch(() => {});
+    } finally {
+      recorderRef.current = null;
+      recordingBusyRef.current = false;
+      setRecordingBusy(false);
+    }
+  }, [userId]);
+
+  const handleOpenRecordConfirm = () => {
+    if (!isStaff || !isAuthenticated || recordingBusyRef.current || recordingActiveRef.current) {
+      return;
+    }
+    setRecordingError('');
+    setRecordingFormat(detectRecordingFormat());
+    setShowRecordConfirm(true);
+  };
+
+  const handleConfirmStartRecording = async () => {
+    if (!isStaff || !isAuthenticated) {
+      setShowRecordConfirm(false);
+      setRecordingError('Only authenticated tutors and administrators can record classes.');
+      return;
+    }
+    if (recordingBusyRef.current || recordingActiveRef.current) return;
+
+    const format = detectRecordingFormat();
+    setRecordingFormat(format);
+    if (!format.supported) {
+      setRecordingError(format.reason || 'This device does not support classroom recording.');
+      return;
+    }
+
+    setShowRecordConfirm(false);
+    setRecordingError('');
+    setRecordingNotice('');
+    setSavedRecording((prev) => {
+      if (prev?.objectUrl) {
+        try {
+          URL.revokeObjectURL(prev.objectUrl);
+        } catch {
+          // ignore
+        }
+      }
+      return null;
+    });
+
+    recordingBusyRef.current = true;
+    setRecordingBusy(true);
+
+    const recorder = new ClassroomRecorder({
+      getSources: buildRecordingSnapshot,
+      onError: (msg) => setRecordingError(msg),
+      onDurationWarning: (msg) => setRecordingNotice(msg),
+      onUnexpectedStop: (result, errMsg) => {
+        recordingActiveRef.current = false;
+        recorderRef.current = null;
+        setRecordingActive(false);
+        onLocalRecordingChangeRef.current?.(false);
+        setRecordingElapsedMs(0);
+        if (result) {
+          setSavedRecording(result);
+          if (!result.downloadTriggered) {
+            setRecordingError(
+              'Recording stopped early and automatic download was blocked. Click Download Recording below.',
+            );
+          } else {
+            setRecordingNotice('Recording stopped early — your file download has started.');
+          }
+        } else {
+          setRecordingError(errMsg || 'Recording stopped unexpectedly with no playable data.');
+        }
+        void onSetRecordingStateRef.current?.({
+          isRecording: false,
+          recordingByUid: userId,
+          recordingByName: userNameRef.current || 'Tutor',
+          recordingStartedAt: recordingStartTimeRef.current,
+          recordingStoppedAt: Date.now(),
+        }).catch(() => {});
+      },
+    });
+
+    try {
+      await recorder.start();
+      const startedAt = Date.now();
+      recordingStartTimeRef.current = startedAt;
+      recorderRef.current = recorder;
+
+      if (onSetRecordingStateRef.current) {
+        await onSetRecordingStateRef.current({
+          isRecording: true,
+          recordingByUid: userId,
+          recordingByName: userNameRef.current || 'Tutor',
+          recordingStartedAt: startedAt,
+          recordingStoppedAt: 0,
+        });
+      }
+
+      recordingActiveRef.current = true;
+      setRecordingActive(true);
+      onLocalRecordingChangeRef.current?.(true);
+      setRecordingElapsedMs(0);
+    } catch (err) {
+      recorder.destroy();
+      recorderRef.current = null;
+      recordingActiveRef.current = false;
+      setRecordingActive(false);
+      onLocalRecordingChangeRef.current?.(false);
+      setRecordingError(
+        err instanceof Error
+          ? err.message
+          : 'Could not start recording. Check permissions and browser support.',
+      );
+    } finally {
+      recordingBusyRef.current = false;
+      setRecordingBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    registerStopRecordingHandler?.(() => stopRecordingInternal());
+    return () => {
+      registerStopRecordingHandler?.(null);
+    };
+  }, [registerStopRecordingHandler, stopRecordingInternal]);
+
+  useEffect(() => {
+    if (!recordingActive) return;
+    const id = window.setInterval(() => {
+      setRecordingElapsedMs(Math.max(0, Date.now() - recordingStartTimeRef.current));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [recordingActive]);
+
+  useEffect(() => {
+    if (recordingActive && recorderRef.current) {
+      recorderRef.current.syncSources();
+    }
+  }, [camOff, hasPublishedCam, hasPublishedMic, micMuted, recordingActive, remoteTiles, sharingScreen]);
+
   const closePeerAndTracks = useCallback(
     async (notifyWorkerLeave: boolean, markEnded = false) => {
+      if (notifyWorkerLeave && recordingActiveRef.current && recorderRef.current) {
+        await stopRecordingInternal().catch(() => {});
+      }
       stopPolling();
       const activeSessionId = sessionIdRef.current;
       inCallRef.current = false;
@@ -572,7 +920,7 @@ export function SfuVideoPanel({
         setEndedNotice('Live class ended.');
       }
     },
-    [isAuthenticated, roomId, stopPolling],
+    [isAuthenticated, roomId, stopPolling, stopRecordingInternal],
   );
 
   const handleApiError = useCallback((err: unknown, fallback: string) => {
@@ -1534,19 +1882,43 @@ export function SfuVideoPanel({
   }, [canSpeakByTutor, forceMutedByTutor, isStaff, myCanSpeak, pollParticipantsNow]);
 
   useEffect(() => {
-    const handleUnload = () => {
+    const handleUnload = (event: BeforeUnloadEvent) => {
+      if (recordingActiveRef.current) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
       if (inCallRef.current && isAuthenticated) {
         void leaveSfuRoom(roomId);
       }
     };
-    window.addEventListener('pagehide', handleUnload);
+    const handlePageHide = () => {
+      if (inCallRef.current && isAuthenticated) {
+        void leaveSfuRoom(roomId);
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('beforeunload', handleUnload);
     return () => {
-      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('beforeunload', handleUnload);
+      if (recordingActiveRef.current) {
+        recordingActiveRef.current = false;
+        onLocalRecordingChangeRef.current?.(false);
+        void onSetRecordingStateRef.current?.({
+          isRecording: false,
+          recordingByUid: userId,
+          recordingByName: userNameRef.current || 'Tutor',
+          recordingStartedAt: recordingStartTimeRef.current,
+          recordingStoppedAt: Date.now(),
+        }).catch(() => {});
+      }
+      if (recorderRef.current) {
+        recorderRef.current.destroy();
+        recorderRef.current = null;
+      }
       void closePeerAndTracks(true, false);
     };
-  }, [closePeerAndTracks, isAuthenticated, roomId]);
+  }, [closePeerAndTracks, isAuthenticated, roomId, userId]);
 
   const tutorIsBroadcasting = remoteTracksList.some(
     (t) => t.ownerUid !== userId && isHostRole(t.ownerRole),
@@ -1732,6 +2104,30 @@ export function SfuVideoPanel({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isStaff && isAuthenticated && (
+            recordingActive ? (
+              <button
+                type="button"
+                disabled={recordingBusy}
+                onClick={() => void stopRecordingInternal()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-[#B42318] text-white rounded hover:bg-[#912018] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              >
+                <Square className="w-3 h-3 fill-current" />
+                REC {formatRecordingDuration(recordingElapsedMs)} · Stop
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={recordingBusy || !inCall}
+                onClick={handleOpenRecordConfirm}
+                title={inCall ? 'Record this live classroom to your device' : 'Join or start the live class first to record'}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#B42318]/90 hover:bg-[#B42318] disabled:opacity-45 rounded cursor-pointer whitespace-nowrap"
+              >
+                <Disc className="w-3 h-3" />
+                {recordingBusy ? 'Starting...' : 'Record Class'}
+              </button>
+            )
+          )}
           {isStaff && (
             <button
               type="button"
@@ -1786,6 +2182,99 @@ export function SfuVideoPanel({
             <span>Remote tracks discovered: {remoteTracksList.length}</span>
             <span>Subscribed tracks: {subscribedRef.current.size}</span>
             <span>TURN: Disabled (SFU only)</span>
+          </div>
+        </div>
+      )}
+
+      {recordingNotice && (
+        <div className="px-4 py-2 bg-[#FDF4E3] border-b border-[#9C7125]/40 text-xs font-medium text-[#7A5616] flex items-center justify-between gap-2">
+          <span>{recordingNotice}</span>
+          <button
+            type="button"
+            onClick={() => setRecordingNotice('')}
+            aria-label="Dismiss warning"
+            className="p-0.5 rounded hover:bg-[#9C7125]/15 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {recordingError && (
+        <div className="px-4 py-2 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#B42318] flex items-center justify-between gap-2">
+          <span>{recordingError}</span>
+          <button
+            type="button"
+            onClick={() => setRecordingError('')}
+            aria-label="Dismiss recording error"
+            className="p-0.5 rounded hover:bg-[#B42318]/10 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {savedRecording && (
+        <div className="px-4 py-2.5 bg-[#E8F0ED] border-b border-[#0F4C3A]/25 text-xs text-[#0F4C3A] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {savedRecording.downloadTriggered ? (
+              <>
+                <strong>Recording finalized &amp; download started:</strong>{' '}
+                <code>{savedRecording.filename}</code> (
+                {formatRecordingDuration(savedRecording.durationMs)},{' '}
+                {formatRecordingBytes(savedRecording.sizeBytes)})
+              </>
+            ) : (
+              <>
+                <strong>Recording ready — download needs manual click:</strong>{' '}
+                <code>{savedRecording.filename}</code>
+              </>
+            )}
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const retry = triggerBlobDownload(savedRecording.blob, savedRecording.filename);
+                if (retry.ok) {
+                  setSavedRecording((prev) => {
+                    if (!prev) return null;
+                    if (prev.objectUrl) {
+                      try {
+                        URL.revokeObjectURL(prev.objectUrl);
+                      } catch {
+                        // ignore
+                      }
+                    }
+                    return {...prev, downloadTriggered: true, objectUrl: retry.objectUrl};
+                  });
+                  setRecordingError('');
+                } else {
+                  setRecordingError('Could not trigger browser download. Please check browser permissions.');
+                }
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] cursor-pointer"
+            >
+              <Download className="w-3 h-3" />
+              Download Recording
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (savedRecording.objectUrl) {
+                  try {
+                    URL.revokeObjectURL(savedRecording.objectUrl);
+                  } catch {
+                    // ignore
+                  }
+                }
+                setSavedRecording(null);
+              }}
+              aria-label="Dismiss saved recording"
+              className="p-0.5 rounded hover:bg-[#0F4C3A]/10 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}
@@ -2122,6 +2611,33 @@ export function SfuVideoPanel({
               </button>
             )}
 
+            {isStaff && isAuthenticated && (
+              <button
+                type="button"
+                disabled={recordingBusy}
+                onClick={() =>
+                  recordingActive ? void stopRecordingInternal() : handleOpenRecordConfirm()
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 cursor-pointer ${
+                  recordingActive
+                    ? 'bg-[#B42318] text-white hover:bg-[#912018]'
+                    : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                {recordingActive ? (
+                  <>
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                    Stop ({formatRecordingDuration(recordingElapsedMs)})
+                  </>
+                ) : (
+                  <>
+                    <Disc className="w-4 h-4 text-[#FDA29B]" />
+                    <span className="hidden sm:inline">Record Class</span>
+                  </>
+                )}
+              </button>
+            )}
+
             {isStaff && (
               <button
                 type="button"
@@ -2288,6 +2804,94 @@ export function SfuVideoPanel({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {showRecordConfirm && isStaff && isAuthenticated && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="record-confirm-title"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+        >
+          <div className="max-w-md w-full bg-white rounded-xl shadow-xl border border-[#E2E5DE] p-6 space-y-4 text-[#13201B]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-[#FEF3F2] text-[#B42318] flex items-center justify-center shrink-0">
+                  <Disc className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 id="record-confirm-title" className="font-serif text-lg font-semibold">
+                    Start Classroom Recording?
+                  </h3>
+                  <p className="text-xs text-[#52605A]">
+                    {subject} · {courseTitle}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRecordConfirm(false)}
+                aria-label="Close confirmation"
+                className="p-1 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!recordingFormat.supported ? (
+              <div className="p-3 rounded-lg bg-[#FEF3F2] border border-[#B42318]/25 text-xs text-[#B42318]">
+                {recordingFormat.reason || 'This browser cannot record classroom video.'}
+              </div>
+            ) : (
+              <div className="space-y-2.5 text-xs text-[#52605A] leading-relaxed">
+                <p>
+                  This records <strong className="text-[#13201B]">tutor &amp; student audio and video</strong>,{' '}
+                  <strong className="text-[#13201B]">screen sharing</strong>, and the{' '}
+                  <strong className="text-[#13201B]">shared whiteboard / PDF lesson pages</strong> into one file.
+                </p>
+                <p>
+                  A sticky <strong className="text-[#912018]">Recording in progress</strong> banner will appear
+                  immediately for every participant (including students who join late).
+                </p>
+                <p>
+                  When stopped, the file (<strong>{recordingFormat.label}</strong>) downloads directly to your
+                  device — it is not uploaded to cloud storage.
+                </p>
+                <div className="p-2.5 rounded-lg bg-[#FDF4E3] border border-[#9C7125]/30 text-[#7A5616]">
+                  <strong>Device &amp; memory note:</strong> Keep this browser tab open and the screen awake.
+                  Mobile browsers (Android Chrome / iPhone Safari) may interrupt recording if you lock your phone
+                  or switch apps, and long recordings use significant browser memory.
+                  {recordingState?.isRecording && recordingState.recordingByUid !== userId && (
+                    <p className="mt-1.5 font-semibold text-[#912018]">
+                      Note: {recordingState.recordingByName || 'Another tutor'} is already marked as recording this room.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowRecordConfirm(false)}
+                className="px-3.5 py-2 text-xs font-semibold text-[#52605A] bg-[#F1F2EE] rounded-lg hover:bg-[#E2E5DE] cursor-pointer"
+              >
+                Cancel
+              </button>
+              {recordingFormat.supported && (
+                <button
+                  type="button"
+                  disabled={recordingBusy}
+                  onClick={() => void handleConfirmStartRecording()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#B42318] text-white rounded-lg hover:bg-[#912018] disabled:opacity-60 cursor-pointer"
+                >
+                  <Disc className="w-3.5 h-3.5" />
+                  Start Recording
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -18,6 +18,14 @@ import {db, handleFirestoreError, OperationType} from './firebase';
 export type DrawTool = 'pen' | 'highlighter' | 'eraser' | 'line' | 'rect' | 'circle' | 'text';
 export type BoardTheme = 'whiteboard' | 'chalkboard' | 'grid';
 
+export interface ClassroomRecordingState {
+  isRecording: boolean;
+  recordingByUid: string;
+  recordingByName: string;
+  recordingStartedAt: number;
+  recordingStoppedAt: number;
+}
+
 export interface StrokePoint {
   x: number;
   y: number;
@@ -138,6 +146,7 @@ export function subscribeToClassroom(
   rawRoomId: string,
   callbacks: {
     onTheme: (theme: BoardTheme) => void;
+    onRecordingState?: (state: ClassroomRecordingState) => void;
     onStrokes: (strokes: ClassroomStroke[]) => void;
     onMessages: (messages: ClassroomMessage[]) => void;
     onParticipants: (participants: ClassroomParticipant[]) => void;
@@ -156,10 +165,28 @@ export function subscribeToClassroom(
       (snap) => {
         callbacks.onStatus(true);
         if (snap.exists()) {
-          const theme = snap.data().boardTheme;
+          const data = snap.data();
+          const theme = data.boardTheme;
           if (theme === 'whiteboard' || theme === 'chalkboard' || theme === 'grid') {
             callbacks.onTheme(theme);
           }
+          callbacks.onRecordingState?.({
+            isRecording: Boolean(data.isRecording),
+            recordingByUid: typeof data.recordingByUid === 'string' ? data.recordingByUid : '',
+            recordingByName: typeof data.recordingByName === 'string' ? data.recordingByName : '',
+            recordingStartedAt:
+              typeof data.recordingStartedAt === 'number' ? data.recordingStartedAt : 0,
+            recordingStoppedAt:
+              typeof data.recordingStoppedAt === 'number' ? data.recordingStoppedAt : 0,
+          });
+        } else {
+          callbacks.onRecordingState?.({
+            isRecording: false,
+            recordingByUid: '',
+            recordingByName: '',
+            recordingStartedAt: 0,
+            recordingStoppedAt: 0,
+          });
         }
       },
       (err) => {
@@ -283,11 +310,42 @@ export async function saveRoomTheme(rawRoomId: string, boardTheme: BoardTheme): 
   const roomId = sanitizeClassroomId(rawRoomId);
   const path = `classRooms/${roomId}`;
   try {
-    await setDoc(doc(db, 'classRooms', roomId), {
-      roomId,
-      boardTheme,
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, 'classRooms', roomId),
+      {
+        roomId,
+        boardTheme,
+        updatedAt: serverTimestamp(),
+      },
+      {merge: true},
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function setRoomRecordingState(
+  rawRoomId: string,
+  boardTheme: BoardTheme,
+  state: ClassroomRecordingState,
+): Promise<void> {
+  const roomId = sanitizeClassroomId(rawRoomId);
+  const path = `classRooms/${roomId}`;
+  try {
+    await setDoc(
+      doc(db, 'classRooms', roomId),
+      {
+        roomId,
+        boardTheme,
+        isRecording: Boolean(state.isRecording),
+        recordingByUid: state.recordingByUid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128),
+        recordingByName: (state.recordingByName || '').trim().slice(0, 80),
+        recordingStartedAt: Math.max(0, Math.floor(state.recordingStartedAt || 0)),
+        recordingStoppedAt: Math.max(0, Math.floor(state.recordingStoppedAt || 0)),
+        updatedAt: serverTimestamp(),
+      },
+      {merge: true},
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }

@@ -58,6 +58,7 @@ import {
   setClassroomTyping,
   setParticipantCanSpeak,
   setParticipantForceMuted,
+  setRoomRecordingState,
   subscribeToBoardPage,
   subscribeToClassroom,
   subscribeToClassroomComments,
@@ -67,6 +68,7 @@ import {
   type ClassroomComment,
   type ClassroomMessage as ChatMessage,
   type ClassroomParticipant as Participant,
+  type ClassroomRecordingState,
   type ClassroomStroke as WhiteboardStroke,
   type DrawTool,
   type StrokePoint,
@@ -183,6 +185,33 @@ export function LiveClassroomView({
   const lastTypingSentRef = useRef<number>(0);
   const isTypingSentRef = useRef<boolean>(false);
   const [typingTick, setTypingTick] = useState(0);
+  const [recordingState, setRecordingState] = useState<ClassroomRecordingState>({
+    isRecording: false,
+    recordingByUid: '',
+    recordingByName: '',
+    recordingStartedAt: 0,
+    recordingStoppedAt: 0,
+  });
+  const [recordingStoppedNotice, setRecordingStoppedNotice] = useState('');
+  const [localRecordingActive, setLocalRecordingActive] = useState(false);
+
+  const stageModeRef = useRef<'whiteboard' | 'video'>(initialStageMode);
+  const boardThemeRef = useRef<BoardTheme>('whiteboard');
+  const boardPageRef = useRef<ClassroomBoardPage | null>(null);
+  const prevIsRecordingRef = useRef(false);
+  const stopLocalRecordingRef = useRef<(() => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    stageModeRef.current = stageMode;
+  }, [stageMode]);
+
+  useEffect(() => {
+    boardThemeRef.current = boardTheme;
+  }, [boardTheme]);
+
+  useEffect(() => {
+    boardPageRef.current = boardPage;
+  }, [boardPage]);
 
   const canWriteBoard = !isAuthenticated || isStaff;
   const canModerateBoard = canWriteBoard;
@@ -224,6 +253,16 @@ export function LiveClassroomView({
 
     const unsub = subscribeToClassroom(roomId, {
       onTheme: (theme) => setBoardTheme(theme),
+      onRecordingState: (next) => {
+        setRecordingState(next);
+        if (next.isRecording) {
+          setRecordingStoppedNotice('');
+        } else if (prevIsRecordingRef.current && !next.isRecording) {
+          const who = next.recordingByName ? ` (${next.recordingByName})` : '';
+          setRecordingStoppedNotice(`Recording stopped${who}.`);
+        }
+        prevIsRecordingRef.current = next.isRecording;
+      },
       onStrokes: (list) => setStrokes(list),
       onMessages: (list) => {
         if (list.length === 0) {
@@ -1153,6 +1192,52 @@ export function LiveClassroomView({
         </div>
       </header>
 
+      {/* Sticky Recording Notification Banner (visible across Whiteboard, Video, and late joiners) */}
+      {recordingState.isRecording ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="sticky top-14 z-30 bg-[#912018] text-white border-b border-[#FDA29B]/40 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm"
+        >
+          <span className="inline-flex items-center gap-2 font-semibold min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse shrink-0" />
+            <span className="truncate">
+              Recording in progress — started by {recordingState.recordingByName || 'Tutor'}
+            </span>
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden sm:inline text-white/85 text-[11px]">
+              Audio, video, screen share &amp; whiteboard may be recorded
+            </span>
+            {isStaff && isAuthenticated && localRecordingActive && (
+              <button
+                type="button"
+                onClick={() => void stopLocalRecordingRef.current?.()}
+                className="px-2.5 py-1 text-[11px] font-semibold bg-white text-[#912018] rounded hover:bg-[#FEE4E2] cursor-pointer whitespace-nowrap"
+              >
+                Stop Recording
+              </button>
+            )}
+          </div>
+        </div>
+      ) : recordingStoppedNotice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="sticky top-14 z-30 bg-[#E8F0ED] text-[#0F4C3A] border-b border-[#0F4C3A]/20 px-4 py-1.5 flex items-center justify-between gap-2 text-xs"
+        >
+          <span className="font-medium">{recordingStoppedNotice}</span>
+          <button
+            type="button"
+            onClick={() => setRecordingStoppedNotice('')}
+            aria-label="Dismiss recording notice"
+            className="p-0.5 rounded hover:bg-[#0F4C3A]/10 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : null}
+
       {/* Main Split Stage + Side Deck */}
       <div className="flex-1 grid lg:grid-cols-12 min-h-[calc(100vh-3.5rem)]">
         {/* Stage (Whiteboard + persistent Video kept mounted so voice NEVER cuts out) */}
@@ -1742,6 +1827,28 @@ export function LiveClassroomView({
                   onAllowCamera={handleAllowCamera}
                   onMuteParticipant={handleMuteParticipant}
                   onRemoveParticipant={handleRemoveParticipant}
+                  recordingState={recordingState}
+                  onSetRecordingState={async (nextState) => {
+                    if (!isStaff || !isAuthenticated) {
+                      throw new Error('Only tutors and administrators can control recording.');
+                    }
+                    await setRoomRecordingState(roomId, boardThemeRef.current, nextState);
+                  }}
+                  onLocalRecordingChange={setLocalRecordingActive}
+                  registerStopRecordingHandler={(fn) => {
+                    stopLocalRecordingRef.current = fn;
+                  }}
+                  getBoardSnapshot={() => ({
+                    stageMode: stageModeRef.current,
+                    canvas: canvasRef.current,
+                    pdfImageUrl: boardPageRef.current?.imageDataUrl || null,
+                    pdfWidth: boardPageRef.current?.width || 0,
+                    pdfHeight: boardPageRef.current?.height || 0,
+                    boardTitle: boardPageRef.current?.title || '',
+                    boardPageNumber: boardPageRef.current?.pageNumber || 1,
+                    boardTotalPages: boardPageRef.current?.totalPages || 1,
+                    boardTheme: boardThemeRef.current,
+                  })}
                 />
               ) : (
                 <div className="flex-1 flex items-center justify-center p-6 sm:p-8">
