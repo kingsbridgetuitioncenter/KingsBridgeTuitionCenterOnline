@@ -391,7 +391,7 @@ export function SfuVideoPanel({
   const [backendMissing, setBackendMissing] = useState(false);
   const [canRetrySfu, setCanRetrySfu] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [showParticipantsBar, setShowParticipantsBar] = useState(false);
+  const [showParticipantsBar, setShowParticipantsBar] = useState(isStaff);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
@@ -2781,7 +2781,8 @@ export function SfuVideoPanel({
                 }`}
               >
                 <Users className="w-4 h-4" />
-                <span>{mergedParticipants.length}</span>
+                <span className="hidden sm:inline">Participants</span>
+                <span>({mergedParticipants.length})</span>
               </button>
             )}
 
