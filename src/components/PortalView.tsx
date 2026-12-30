@@ -44,7 +44,10 @@ import {
   canLearnerAttendSession,
   formatCurrency,
   getPermissionLabel,
+  getSessionLockReason,
   getStudentPaidSubjects,
+  inferSubjectsFromText,
+  isStudentExpired,
   isTutorAssignedToSession,
   normalizeSubjectMatches,
   parseSubjectsCsv,
@@ -342,6 +345,7 @@ export function PortalView({
   // Mobile Money Payment Submission
   const [showPayForm, setShowPayForm] = useState(false);
   const [payInvoiceId, setPayInvoiceId] = useState('');
+  const [paySubject, setPaySubject] = useState('');
   const [payNetwork, setPayNetwork] = useState<MobileMoneyNetwork>('MTN MoMo');
   const [payPhone, setPayPhone] = useState('');
   const [payRef, setPayRef] = useState('');
@@ -1280,19 +1284,28 @@ export function PortalView({
         ? undefined
         : invoices.find((i) => i.id === payInvoiceId) || invoices[0];
     const studentName = inv?.studentName || students[0]?.fullName || profile.displayName;
-    const periodLabel = inv?.periodLabel || 'Current Term';
+    const basePeriod = inv?.periodLabel || 'Current Term';
+    const cleanSubj = paySubject.trim();
+    const periodLabel = (
+      cleanSubj && !basePeriod.toLowerCase().includes(cleanSubj.toLowerCase())
+        ? `${cleanSubj} · ${basePeriod}`
+        : basePeriod
+    ).slice(0, 60);
     const amount = Number(payAmount) || inv?.amount || 100;
 
     const waUrl = buildWhatsAppUrl(
       [
         `Hello ${CENTER_CONTACT.founderFullName}, I have submitted a Mobile Money tuition payment for KingsBridge Tuition Center:`,
         `- Learner: ${studentName}`,
+        cleanSubj ? `- Subject: ${cleanSubj}` : '',
         `- Period: ${periodLabel}`,
         `- Network: ${payNetwork}`,
         `- Amount: K${amount}`,
         `- Sender Number: ${payPhone.trim()}`,
         `- Reference ID: ${payRef.trim()}`,
-      ].join('\n'),
+      ]
+        .filter(Boolean)
+        .join('\n'),
     );
     setLastPaymentWaUrl(waUrl);
     const link = document.createElement('a');
@@ -1316,6 +1329,7 @@ export function PortalView({
       });
       setPayRef('');
       setPayPhone('');
+      setPaySubject('');
       setShowPayForm(false);
       await onRefresh();
       notify('Payment reference saved and opened in WhatsApp for confirmation.');
@@ -1398,7 +1412,82 @@ export function PortalView({
     }
   };
 
+  const findStudentForPayment = (p: PaymentReceipt): Student | undefined => {
+    const inv =
+      p.invoiceId && p.invoiceId !== 'invoice-manual'
+        ? invoices.find((i) => i.id === p.invoiceId)
+        : undefined;
+    if (inv?.studentId) {
+      const byInv = students.find((s) => s.id === inv.studentId);
+      if (byInv) return byInv;
+    }
+    const targetName = (p.studentName || '').trim().toLowerCase();
+    if (targetName) {
+      const byExact = students.find((s) => s.fullName.trim().toLowerCase() === targetName);
+      if (byExact) return byExact;
+    }
+    if (p.parentUid) {
+      const byParent = students.find((s) => s.parentUid && s.parentUid === p.parentUid);
+      if (byParent) return byParent;
+    }
+    return undefined;
+  };
+
+  const buildStudentUnlockForPayment = (
+    p: PaymentReceipt,
+    student: Student,
+  ): {
+    studentId: string;
+    paidSubjects: string[];
+    paymentDate: string;
+    expiryDate: string;
+  } => {
+    const today = todayIso();
+    const existingExp = (student.expiryDate || '').trim();
+    const keepExp = /^\d{4}-\d{2}-\d{2}$/.test(existingExp) && existingExp >= today;
+    const expiryDate = keepExp ? existingExp : addDaysIso(today, 30);
+    const existingSubjects = getStudentPaidSubjects(student);
+    const fromPeriod = inferSubjectsFromText(p.periodLabel);
+    const mergedSet = new Map<string, string>();
+    [...existingSubjects, ...fromPeriod].forEach((subj) => {
+      const clean = subj.trim();
+      if (clean && !mergedSet.has(clean.toLowerCase())) {
+        mergedSet.set(clean.toLowerCase(), clean);
+      }
+    });
+    if (mergedSet.size === 0) {
+      const fromCourse = inferSubjectsFromText(student.primaryCourse);
+      fromCourse.forEach((subj) => {
+        if (!mergedSet.has(subj.toLowerCase())) mergedSet.set(subj.toLowerCase(), subj);
+      });
+    }
+    return {
+      studentId: student.id,
+      paidSubjects: Array.from(mergedSet.values()),
+      paymentDate: keepExp && student.paymentDate ? student.paymentDate : today,
+      expiryDate,
+    };
+  };
+
+  const paymentNeedsAccessSync = (p: PaymentReceipt): {student: Student; missingSubjects: string[]} | null => {
+    if (p.status !== 'Verified') return null;
+    const student = findStudentForPayment(p);
+    if (!student || student.status === 'Disabled') return null;
+    const existingPaid = getStudentPaidSubjects(student);
+    const periodSubjs = inferSubjectsFromText(p.periodLabel);
+    const missingSubjects = periodSubjs.filter(
+      (subj) => !existingPaid.some((x) => x.toLowerCase() === subj.toLowerCase()),
+    );
+    const needsUnlock =
+      student.feeStatus !== 'Paid' ||
+      isStudentExpired(student) ||
+      existingPaid.length === 0 ||
+      missingSubjects.length > 0;
+    return needsUnlock ? {student, missingSubjects} : null;
+  };
+
   const openPayForSubject = (subject: string) => {
+    setPaySubject(subject);
     setPayAmount('100');
     setShowPayForm(true);
     setActiveTab('fees');
@@ -2057,6 +2146,7 @@ export function PortalView({
                     <div className="divide-y divide-[#E2E5DE]">
                       {visibleSessions.slice(0, 5).map((sess) => {
                         const allowed = canLearnerAttendSession(sess, students, isStaff);
+                        const lockReason = !isStaff && !allowed ? getSessionLockReason(sess, students) : 'Not Paid';
                         const assignedToTutor = isTutorAssignedToSession(sess, myAssignedSubjects, isAdmin);
                         return (
                           <div key={sess.id} className="py-3.5 flex items-center justify-between gap-4">
@@ -2071,7 +2161,7 @@ export function PortalView({
                                 {!isStaff && !allowed && (
                                   <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/25 rounded shrink-0">
                                     <Lock className="w-2.5 h-2.5" />
-                                    Not Paid
+                                    {lockReason}
                                   </span>
                                 )}
                               </div>
@@ -2419,6 +2509,7 @@ export function PortalView({
                   })
                   .map((sess) => {
                   const allowed = canLearnerAttendSession(sess, students, isStaff);
+                  const lockReason = !isStaff && !allowed ? getSessionLockReason(sess, students) : 'Not Paid';
                   const assignedToTutor = isTutorAssignedToSession(sess, myAssignedSubjects, isAdmin);
                   const displayDateLabel =
                     sess.status !== 'Live' && sess.dateLabel === 'Live Now' ? 'Ended' : sess.dateLabel;
@@ -2461,7 +2552,7 @@ export function PortalView({
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/25 rounded">
                                 <Lock className="w-3 h-3" />
-                                Not Paid
+                                {lockReason}
                               </span>
                             )
                           )}
@@ -3414,6 +3505,7 @@ export function PortalView({
                   ) : (
                     visibleSessions.map((sess) => {
                       const allowed = canLearnerAttendSession(sess, students, isStaff);
+                      const lockReason = !isStaff && !allowed ? getSessionLockReason(sess, students) : 'Not Paid';
                       const assignedToTutor = isTutorAssignedToSession(sess, myAssignedSubjects, isAdmin);
                       return (
                         <div key={sess.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
@@ -3428,7 +3520,7 @@ export function PortalView({
                               {!isStaff && !allowed && (
                                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/25 rounded">
                                   <Lock className="w-2.5 h-2.5" />
-                                  Not Paid
+                                  {lockReason}
                                 </span>
                               )}
                             </div>
@@ -3822,6 +3914,16 @@ export function PortalView({
                     ))}
                     <option value="invoice-manual">General Tuition Deposit</option>
                   </select>
+                  <select
+                    value={paySubject}
+                    onChange={(e) => setPaySubject(e.target.value)}
+                    className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                  >
+                    <option value="">Subject (optional)</option>
+                    {AVAILABLE_SUBJECTS.map((subj) => (
+                      <option key={subj} value={subj}>{subj}</option>
+                    ))}
+                  </select>
                   <select value={payNetwork} onChange={(e) => setPayNetwork(e.target.value as MobileMoneyNetwork)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
                     <option value="MTN MoMo">MTN MoMo</option>
                     <option value="Airtel Money">Airtel Money</option>
@@ -3830,7 +3932,7 @@ export function PortalView({
                   <input required value={payPhone} onChange={(e) => setPayPhone(e.target.value)} placeholder="Sender number (+260...)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
                   <input required value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="SMS Transaction ID / Ref" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
                   <input type="number" min={1} required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder="Amount (K)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <div className="flex justify-end gap-2">
+                  <div className="sm:col-span-3 flex justify-end gap-2">
                     <button type="button" onClick={() => setShowPayForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
                     <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">Submit Receipt</button>
                   </div>
@@ -3989,9 +4091,30 @@ export function PortalView({
                                   type="button"
                                   onClick={async () => {
                                     try {
-                                      await verifyMobileMoneyPayment(p.id, p.invoiceId, 'Verified');
+                                      const matchedStudent = findStudentForPayment(p);
+                                      const unlock = matchedStudent
+                                        ? buildStudentUnlockForPayment(p, matchedStudent)
+                                        : undefined;
+                                      const res = await verifyMobileMoneyPayment(
+                                        p.id,
+                                        p.invoiceId,
+                                        'Verified',
+                                        unlock,
+                                      );
                                       await onRefresh();
-                                      notify('Payment verified and invoice marked Paid.');
+                                      if (res.studentUpdated && matchedStudent && unlock) {
+                                        const subjNote =
+                                          unlock.paidSubjects.length > 0
+                                            ? ` (${unlock.paidSubjects.join(', ')})`
+                                            : '';
+                                        notify(
+                                          `Payment verified and ${matchedStudent.fullName} unlocked${subjNote}.`,
+                                        );
+                                      } else {
+                                        notify(
+                                          'Payment verified and invoice marked Paid. Check the Students tab to confirm paid subjects.',
+                                        );
+                                      }
                                     } catch {
                                       notify('Could not verify payment right now.');
                                     }
@@ -4017,7 +4140,45 @@ export function PortalView({
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-xs font-medium text-[#0F4C3A]">{p.status}</span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`text-xs font-medium ${
+                                    p.status === 'Rejected' ? 'text-[#B42318]' : 'text-[#0F4C3A]'
+                                  }`}
+                                >
+                                  {p.status}
+                                </span>
+                                {isAdmin && p.status === 'Verified' && (() => {
+                                  const syncInfo = paymentNeedsAccessSync(p);
+                                  if (!syncInfo) return null;
+                                  return (
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy}
+                                      onClick={async () => {
+                                        setActionBusy(true);
+                                        try {
+                                          const unlock = buildStudentUnlockForPayment(p, syncInfo.student);
+                                          await verifyMobileMoneyPayment(p.id, p.invoiceId, 'Verified', unlock);
+                                          await onRefresh();
+                                          const subjNote =
+                                            unlock.paidSubjects.length > 0
+                                              ? ` (${unlock.paidSubjects.join(', ')})`
+                                              : '';
+                                          notify(`Access synced for ${syncInfo.student.fullName}${subjNote}.`);
+                                        } catch {
+                                          notify('Could not sync student access right now.');
+                                        } finally {
+                                          setActionBusy(false);
+                                        }
+                                      }}
+                                      className="px-2 py-0.5 text-[10px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/35 rounded hover:bg-[#F9EEDB] cursor-pointer whitespace-nowrap"
+                                    >
+                                      Sync Access
+                                    </button>
+                                  );
+                                })()}
+                              </div>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right">

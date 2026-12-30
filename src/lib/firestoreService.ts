@@ -569,6 +569,7 @@ export async function updateStudentPaidSubjects(
   studentId: string,
   paidSubjects: string[],
   monthlyFeeDue?: number,
+  syncFeeStatus = true,
 ): Promise<void> {
   try {
     const paidSubjectsCsv = formatSubjectsCsv(paidSubjects);
@@ -576,6 +577,9 @@ export async function updateStudentPaidSubjects(
       paidSubjectsCsv,
       updatedAt: serverTimestamp(),
     };
+    if (syncFeeStatus) {
+      payload.feeStatus = paidSubjects.length > 0 ? 'Paid' : 'Pending';
+    }
     if (typeof monthlyFeeDue === 'number') {
       payload.monthlyFeeDue = Math.max(0, Math.min(20000, monthlyFeeDue));
     }
@@ -933,7 +937,14 @@ export async function verifyMobileMoneyPayment(
   paymentId: string,
   invoiceId: string,
   status: PaymentStatus,
-): Promise<void> {
+  studentUnlock?: {
+    studentId: string;
+    paidSubjects: string[];
+    paymentDate: string;
+    expiryDate: string;
+  },
+): Promise<{studentUpdated: boolean}> {
+  let studentUpdated = false;
   try {
     await updateDoc(doc(db, 'payments', paymentId), {
       status,
@@ -949,6 +960,21 @@ export async function verifyMobileMoneyPayment(
         // Invoice may have been deleted or removed separately; receipt stays Verified
       }
     }
+    if (status === 'Verified' && studentUnlock?.studentId) {
+      const paidSubjectsCsv = formatSubjectsCsv(studentUnlock.paidSubjects);
+      const payload: Record<string, unknown> = {
+        feeStatus: 'Paid',
+        paymentDate: studentUnlock.paymentDate.trim().slice(0, 20),
+        expiryDate: studentUnlock.expiryDate.trim().slice(0, 20),
+        updatedAt: serverTimestamp(),
+      };
+      if (paidSubjectsCsv) {
+        payload.paidSubjectsCsv = paidSubjectsCsv;
+      }
+      await updateDoc(doc(db, 'students', studentUnlock.studentId), payload);
+      studentUpdated = true;
+    }
+    return {studentUpdated};
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `payments/${paymentId}`);
   }

@@ -235,24 +235,126 @@ export function formatSubjectsCsv(subjects: string[]): string {
   return unique.join(', ').slice(0, 500);
 }
 
+const SCIENCE_SUBJECTS = new Set([
+  'physics',
+  'chemistry',
+  'biology',
+  'integrated science',
+  'science',
+]);
+
+function stripSyllabusCode(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\b\d{4}\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitSubjectParts(raw: string): string[] {
+  const cleaned = stripSyllabusCode(raw);
+  if (!cleaned) return [];
+  const parts = cleaned
+    .split(/[&,/+·]|\band\b/i)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 2);
+  return parts.length > 0 ? Array.from(new Set([cleaned, ...parts])) : [cleaned];
+}
+
+export function inferSubjectsFromText(text?: string | null): string[] {
+  const raw = (text || '').trim();
+  if (!raw) return [];
+  const lower = raw.toLowerCase();
+  const matched: string[] = [];
+  for (const subj of AVAILABLE_SUBJECTS) {
+    const subjLower = subj.toLowerCase();
+    if (subjLower === 'mathematics' && lower.includes('additional mathematics')) {
+      const stripped = lower.replace(/additional mathematics/g, '');
+      if (!stripped.includes('mathematics') && !stripped.includes('maths')) continue;
+    }
+    if (subjLower === 'sciences' && matched.some((m) => SCIENCE_SUBJECTS.has(m.toLowerCase()))) {
+      continue;
+    }
+    if (lower.includes(subjLower)) {
+      matched.push(subj);
+    }
+  }
+  if (matched.length === 0 && /\bmaths\b/i.test(lower)) {
+    matched.push('Mathematics');
+  }
+  if (matched.length === 0 && /\bbio\b/i.test(lower)) {
+    matched.push('Biology');
+  }
+  if (matched.length === 0 && /\bchem\b/i.test(lower)) {
+    matched.push('Chemistry');
+  }
+  if (matched.length === 0 && /\bphys\b/i.test(lower)) {
+    matched.push('Physics');
+  }
+  return matched;
+}
+
 export function normalizeSubjectMatches(
   allowedSubjects: string[],
   target: {subject?: string; courseTitle?: string},
 ): boolean {
   if (allowedSubjects.length === 0) return false;
   const sessSubj = (target.subject || '').trim().toLowerCase();
+  const sessSubjClean = stripSyllabusCode(sessSubj);
   const sessTitle = (target.courseTitle || '').trim().toLowerCase();
+  const sessTitleClean = stripSyllabusCode(sessTitle);
+  const targetParts = Array.from(
+    new Set([...splitSubjectParts(sessSubj), ...splitSubjectParts(sessTitle)]),
+  );
+
   return allowedSubjects.some((raw) => {
     const s = raw.trim().toLowerCase();
     if (!s) return false;
-    if (sessSubj && (sessSubj === s || sessSubj.includes(s))) return true;
-    if (sessTitle && sessTitle.includes(s)) return true;
+    const sClean = stripSyllabusCode(s);
+    const paidParts = splitSubjectParts(s);
+
+    // Exact or direct substring match (keep guard so "Additional Mathematics" != "Mathematics")
+    if (sessSubj && sessSubj === s) return true;
+    if (sClean && sessSubjClean && sClean === sessSubjClean) return true;
+    if (sessSubj && sessSubj.includes(s)) {
+      if (!(s === 'mathematics' && sessSubj.includes('additional mathematics'))) return true;
+    }
+    if (sessTitle && sessTitle.includes(s)) {
+      if (!(s === 'mathematics' && sessTitle.includes('additional mathematics') && !sessTitle.replace(/additional mathematics/g, '').includes('mathematics'))) {
+        return true;
+      }
+    }
+
+    // Compare split subject tokens (e.g., "Biology (5090) & Integrated Science" matches "Biology")
+    for (const p of paidParts) {
+      if (!p) continue;
+      if (p === 'sciences' || p === 'science') {
+        if (
+          SCIENCE_SUBJECTS.has(sessSubjClean) ||
+          targetParts.some((tp) => SCIENCE_SUBJECTS.has(tp))
+        ) {
+          return true;
+        }
+      }
+      if (sessSubjClean === p || targetParts.includes(p)) {
+        return true;
+      }
+      if (
+        p.length >= 4 &&
+        !(p === 'mathematics' && sessTitleClean.includes('additional mathematics')) &&
+        (sessSubjClean.includes(p) || sessTitleClean.includes(p))
+      ) {
+        return true;
+      }
+    }
+
     // Broad Sciences match only when session is explicitly categorized as Sciences
     if (
-      sessSubj === 'sciences' &&
-      (s === 'physics' || s === 'chemistry' || s === 'biology' || s === 'integrated science')
+      sessSubjClean === 'sciences' &&
+      paidParts.some((p) => SCIENCE_SUBJECTS.has(p))
     ) {
-      return sessTitle ? sessTitle.includes(s) : false;
+      return sessTitleClean ? paidParts.some((p) => sessTitleClean.includes(p)) : false;
     }
     return false;
   });
@@ -268,15 +370,15 @@ export function isStudentExpired(student: Student): boolean {
 }
 
 export function getStudentPaidSubjects(student: Student): string[] {
-  if (student.paidSubjects !== undefined) {
+  if (student.paidSubjects && student.paidSubjects.length > 0) {
     return student.paidSubjects;
   }
-  // Backwards compatibility for pre-existing student docs without paidSubjectsCsv
+  // If student is marked Paid (via Verify or Fee Status dropdown) without explicit subject tags yet,
+  // infer subjects from their enrolled primaryCourse so they are not falsely locked out.
   if (student.feeStatus === 'Paid') {
-    const inferred = AVAILABLE_SUBJECTS.filter((s) =>
-      student.primaryCourse.toLowerCase().includes(s.toLowerCase()),
-    );
-    return inferred.length > 0 ? [...inferred] : [student.primaryCourse];
+    const inferred = inferSubjectsFromText(student.primaryCourse);
+    if (inferred.length > 0) return inferred;
+    if (student.primaryCourse.trim()) return [student.primaryCourse.trim()];
   }
   return [];
 }
@@ -289,6 +391,21 @@ export function isStudentPaidForSession(
   const paid = getStudentPaidSubjects(student);
   if (paid.length === 0) return false;
   return normalizeSubjectMatches(paid, session);
+}
+
+export function getSessionLockReason(
+  session: {subject?: string; courseTitle?: string},
+  students: Student[],
+): 'Paused' | 'Expired' | 'Not Paid' {
+  if (students.length === 0) return 'Not Paid';
+  if (students.every((s) => s.status === 'Disabled')) return 'Paused';
+  const hasExpiredPaidMatch = students.some((s) => {
+    if (s.status === 'Disabled' || !isStudentExpired(s)) return false;
+    const paid = getStudentPaidSubjects(s);
+    return paid.length > 0 && normalizeSubjectMatches(paid, session);
+  });
+  if (hasExpiredPaidMatch) return 'Expired';
+  return 'Not Paid';
 }
 
 export function canLearnerAttendSession(
