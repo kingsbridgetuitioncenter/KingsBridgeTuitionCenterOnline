@@ -79,7 +79,6 @@ export interface SfuVideoPanelProps {
   onAllowCamera?: (targetUid: string, allowCamera: boolean) => Promise<void> | void;
   onMuteParticipant?: (targetUid: string) => Promise<void> | void;
   onRemoveParticipant?: (targetUid: string) => Promise<void> | void;
-  onFallbackToP2P?: (reason: string) => void;
 }
 
 interface PublishedLocalTrack {
@@ -343,7 +342,6 @@ export function SfuVideoPanel({
   onAllowCamera,
   onMuteParticipant,
   onRemoveParticipant,
-  onFallbackToP2P,
 }: SfuVideoPanelProps) {
   const workerUrl = getSfuWorkerUrl();
 
@@ -363,6 +361,7 @@ export function SfuVideoPanel({
   const [partialNotice, setPartialNotice] = useState('');
   const [endedNotice, setEndedNotice] = useState('');
   const [backendMissing, setBackendMissing] = useState(false);
+  const [canRetrySfu, setCanRetrySfu] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showParticipantsBar, setShowParticipantsBar] = useState(isStaff);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -397,13 +396,12 @@ export function SfuVideoPanel({
   const backendMissingRef = useRef(false);
   const onStartLiveClassRef = useRef(onStartLiveClass);
   const onEndLiveClassRef = useRef(onEndLiveClass);
-  const onFallbackToP2PRef = useRef(onFallbackToP2P);
+  const lastJoinModeRef = useRef<'viewer' | 'presenter-av' | 'presenter-audio'>('viewer');
 
   useEffect(() => {
     onStartLiveClassRef.current = onStartLiveClass;
     onEndLiveClassRef.current = onEndLiveClass;
-    onFallbackToP2PRef.current = onFallbackToP2P;
-  }, [onStartLiveClass, onEndLiveClass, onFallbackToP2P]);
+  }, [onStartLiveClass, onEndLiveClass]);
 
   const effectiveCanSpeak = isStaff || (myCanSpeak && !myForceMuted);
   const effectiveCanCamera = isStaff || myCanPublishCamera;
@@ -556,22 +554,41 @@ export function SfuVideoPanel({
       if (err.code === 'SFU_ENDPOINT_MISSING') {
         backendMissingRef.current = true;
         setBackendMissing(true);
+        setCanRetrySfu(true);
         stopPolling();
         setErrorMsg(err.message);
-        onFallbackToP2PRef.current?.('Cloudflare SFU routes are not deployed yet.');
         return;
       }
-      if (err.code === 'NETWORK_ERROR' || err.code === 'MISSING_WORKER_URL' || err.status === 503) {
+      if (err.code === 'MISSING_WORKER_URL') {
+        setCanRetrySfu(false);
         stopPolling();
         setErrorMsg(err.message);
-        onFallbackToP2PRef.current?.(err.message);
         return;
       }
+      if (
+        err.status === 401 ||
+        err.status === 403 ||
+        err.code === 'NOT_SIGNED_IN' ||
+        err.code === 'FORBIDDEN' ||
+        err.code === 'REMOVED'
+      ) {
+        setCanRetrySfu(false);
+        setErrorMsg(err.message);
+        return;
+      }
+      if (err.code === 'NETWORK_ERROR' || err.status === 503 || err.status >= 500) {
+        stopPolling();
+        setCanRetrySfu(true);
+        setErrorMsg(err.message);
+        return;
+      }
+      setCanRetrySfu(Boolean(workerUrl));
       setErrorMsg(err.message);
       return;
     }
+    setCanRetrySfu(Boolean(workerUrl));
     setErrorMsg(err instanceof Error ? err.message : fallback);
-  }, [stopPolling]);
+  }, [stopPolling, workerUrl]);
 
   const unpublishPurpose = useCallback(
     async (purpose: SfuTrackPurpose) => {
@@ -985,7 +1002,7 @@ export function SfuVideoPanel({
   const connectSfuCore = useCallback(async (): Promise<string> => {
     if (!workerUrl) {
       throw new SfuApiError(
-        'VITE_SFU_WORKER_URL is not configured. Using P2P fallback instead.',
+        'VITE_SFU_WORKER_URL is not configured for live classroom video.',
         0,
         'MISSING_WORKER_URL',
         '',
@@ -1025,9 +1042,13 @@ export function SfuVideoPanel({
 
   // Student default entry (muted & camera off, zero mic/camera permissions needed)
   const handleJoinViewer = async () => {
+    lastJoinModeRef.current = 'viewer';
     setErrorMsg('');
     setPartialNotice('');
     setEndedNotice('');
+    setBackendMissing(false);
+    backendMissingRef.current = false;
+    setCanRetrySfu(false);
     if (!isAuthenticated) {
       setErrorMsg('Please sign in through the portal to join the live classroom.');
       return;
@@ -1056,9 +1077,13 @@ export function SfuVideoPanel({
   // Tutor / Admin presenter start
   const handleStartPresenter = async (voiceOnly: boolean) => {
     if (!isStaff) return;
+    lastJoinModeRef.current = voiceOnly ? 'presenter-audio' : 'presenter-av';
     setErrorMsg('');
     setPartialNotice('');
     setEndedNotice('');
+    setBackendMissing(false);
+    backendMissingRef.current = false;
+    setCanRetrySfu(false);
     if (!isAuthenticated) {
       setErrorMsg('Please sign in through the portal to start a live broadcast.');
       return;
@@ -1101,6 +1126,28 @@ export function SfuVideoPanel({
     } finally {
       setJoining(false);
     }
+  };
+
+  const handleRetrySfu = async () => {
+    if (joining) return;
+    setErrorMsg('');
+    setPartialNotice('');
+    setEndedNotice('');
+    setBackendMissing(false);
+    backendMissingRef.current = false;
+    setCanRetrySfu(false);
+    if (inCallRef.current) {
+      await closePeerAndTracks(false, false);
+    }
+    if (isStaff && lastJoinModeRef.current === 'presenter-av') {
+      await handleStartPresenter(false);
+      return;
+    }
+    if (isStaff && lastJoinModeRef.current === 'presenter-audio') {
+      await handleStartPresenter(true);
+      return;
+    }
+    await handleJoinViewer();
   };
 
   const handleToggleMic = async () => {
@@ -1519,18 +1566,17 @@ export function SfuVideoPanel({
         <div className="px-4 py-2.5 bg-[#FDF4E3] border-b border-[#9C7125]/40 text-xs font-medium text-[#7A5616] flex flex-wrap items-center justify-between gap-2">
           <span>
             Cloudflare SFU endpoints (<code>/api/rooms/{roomId}/sfu/*</code>) are temporarily
-            unavailable on <code>vptu-live-classroom</code>. Switch to <strong>P2P Fallback</strong>{' '}
-            to continue the live class.
+            unavailable on <code>vptu-live-classroom</code>. Please retry connecting to SFU.
           </span>
-          {onFallbackToP2P && (
-            <button
-              type="button"
-              onClick={() => onFallbackToP2P('Switched to P2P fallback manually.')}
-              className="px-2.5 py-1 text-[11px] font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] cursor-pointer shrink-0"
-            >
-              Use P2P Fallback
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={joining}
+            onClick={() => void handleRetrySfu()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${joining ? 'animate-spin' : ''}`} />
+            Retry SFU
+          </button>
         </div>
       )}
 
@@ -1541,8 +1587,19 @@ export function SfuVideoPanel({
       )}
 
       {errorMsg && (
-        <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#B42318]">
-          {errorMsg}
+        <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#B42318] flex flex-wrap items-center justify-between gap-2">
+          <span>{errorMsg}</span>
+          {canRetrySfu && !backendMissing && (
+            <button
+              type="button"
+              disabled={joining}
+              onClick={() => void handleRetrySfu()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-[#B42318] text-white rounded hover:bg-[#912018] disabled:opacity-60 cursor-pointer shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${joining ? 'animate-spin' : ''}`} />
+              Retry SFU
+            </button>
+          )}
         </div>
       )}
 
@@ -1591,7 +1648,7 @@ export function SfuVideoPanel({
                 </h2>
                 <p className="text-sm text-[#52605A]">
                   Set the public <code>VITE_SFU_WORKER_URL</code> environment variable to enable
-                  Cloudflare SFU. P2P fallback remains available.
+                  Cloudflare SFU for live classroom video.
                 </p>
               </div>
             ) : isStaff ? (

@@ -33,7 +33,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import {BuiltInVideoPanel, type VideoCallState} from './BuiltInVideoPanel';
+import type {VideoCallState} from './BuiltInVideoPanel';
 import {SfuVideoPanel} from './SfuVideoPanel';
 import {
   isSfuConfigured,
@@ -124,18 +124,6 @@ export function LiveClassroomView({
   initialStageMode = 'whiteboard',
 }: LiveClassroomViewProps) {
   const sfuAvailable = isSfuConfigured();
-  const [useSfu, setUseSfu] = useState<boolean>(() => {
-    if (!sfuAvailable) return false;
-    try {
-      const videoParam = new URLSearchParams(window.location.search).get('video')?.toLowerCase();
-      if (videoParam === 'p2p') return false;
-      if (videoParam === 'sfu') return true;
-      return true;
-    } catch {
-      return true;
-    }
-  });
-  const [sfuFallbackReason, setSfuFallbackReason] = useState('');
   const [stageMode, setStageMode] = useState<'whiteboard' | 'video'>(initialStageMode);
   const [sideTab, setSideTab] = useState<'chat' | 'comments' | 'people' | 'resources'>('chat');
   const [linkCopied, setLinkCopied] = useState(false);
@@ -903,7 +891,7 @@ export function LiveClassroomView({
     setModerationError('');
     try {
       const tasks: Promise<unknown>[] = [setParticipantCanSpeak(roomId, targetUid, allow)];
-      if (sfuAvailable && useSfu) {
+      if (sfuAvailable) {
         tasks.push(setSfuSpeakingPermission(roomId, targetUid, allow));
       }
       await Promise.all(tasks);
@@ -919,7 +907,7 @@ export function LiveClassroomView({
   };
 
   const handleAllowCamera = async (targetUid: string, allowCamera: boolean): Promise<void> => {
-    if (!isStaff || !isAuthenticated || !targetUid || !sfuAvailable || !useSfu) return;
+    if (!isStaff || !isAuthenticated || !targetUid || !sfuAvailable) return;
     setModerationBusyUid(targetUid);
     setModerationError('');
     try {
@@ -941,7 +929,7 @@ export function LiveClassroomView({
     setModerationError('');
     try {
       const tasks: Promise<unknown>[] = [setParticipantForceMuted(roomId, targetUid, true)];
-      if (sfuAvailable && useSfu) {
+      if (sfuAvailable) {
         tasks.push(setSfuSpeakingPermission(roomId, targetUid, false));
       }
       await Promise.all(tasks);
@@ -962,7 +950,7 @@ export function LiveClassroomView({
     setModerationError('');
     try {
       const tasks: Promise<unknown>[] = [removeParticipantFromClass(roomId, targetUid)];
-      if (sfuAvailable && useSfu) {
+      if (sfuAvailable) {
         tasks.push(removeSfuParticipant(roomId, targetUid));
       }
       await Promise.all(tasks);
@@ -1729,119 +1717,32 @@ export function LiveClassroomView({
           </div>
           <div className={stageMode === 'video' ? 'flex-1 bg-[#13201B] flex flex-col' : 'hidden'}>
               {session.meetingProvider === 'Jitsi Built-In' ? (
-                <>
-                  {sfuAvailable && isStaff && (
-                    <div className="px-3 py-1.5 bg-[#09110E] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/80">
-                      <span>
-                        Video Engine:{' '}
-                        <strong className="text-white">
-                          {useSfu ? 'Cloudflare SFU' : 'P2P Fallback'}
-                        </strong>
-                      </span>
-                      <div className="inline-flex items-center p-0.5 bg-white/10 rounded">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSfuFallbackReason('');
-                            setUseSfu(true);
-                          }}
-                          className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
-                            useSfu ? 'bg-[#0F4C3A] text-white' : 'text-white/75 hover:text-white'
-                          }`}
-                        >
-                          Cloudflare SFU
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSfuFallbackReason('');
-                            setUseSfu(false);
-                          }}
-                          className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
-                            !useSfu ? 'bg-white text-[#13201B]' : 'text-white/75 hover:text-white'
-                          }`}
-                        >
-                          P2P Fallback
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {sfuFallbackReason && !useSfu && (
-                    <div className="px-3 py-2 bg-[#FDF4E3] border-b border-[#9C7125]/40 text-[11px] font-medium text-[#7A5616] flex flex-wrap items-center justify-between gap-2">
-                      <span>Switched to P2P fallback: {sfuFallbackReason}</span>
-                      {sfuAvailable && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSfuFallbackReason('');
-                            setUseSfu(true);
-                          }}
-                          className="px-2 py-0.5 text-[11px] font-semibold bg-[#9C7125] text-white rounded hover:bg-[#7A5616] cursor-pointer shrink-0"
-                        >
-                          Retry SFU
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {sfuAvailable && useSfu ? (
-                    <SfuVideoPanel
-                      key={`sfu-${roomId}`}
-                      roomId={roomId}
-                      subject={session.subject}
-                      courseTitle={session.courseTitle}
-                      userId={userId}
-                      userName={userName}
-                      userRole={userRole}
-                      isStaff={isStaff}
-                      isAdmin={isAdmin}
-                      isAuthenticated={isAuthenticated}
-                      onCallStateChange={setVideoCallState}
-                      onStartLiveClass={onStartLiveClass}
-                      onEndLiveClass={onEndLiveClass}
-                      onSignIn={onSignIn}
-                      handRaised={handRaised}
-                      onToggleHand={handleToggleHand}
-                      canSpeakByTutor={canSpeakByTutor}
-                      forceMutedByTutor={forceMutedByTutor}
-                      removedByTutor={removedByTutor}
-                      moderationParticipants={participants}
-                      onAllowSpeak={handleAllowSpeak}
-                      onAllowCamera={handleAllowCamera}
-                      onMuteParticipant={handleMuteParticipant}
-                      onRemoveParticipant={handleRemoveParticipant}
-                      onFallbackToP2P={(reason) => {
-                        setSfuFallbackReason(reason);
-                        setUseSfu(false);
-                      }}
-                    />
-                  ) : (
-                    <BuiltInVideoPanel
-                      key={`p2p-${roomId}`}
-                      roomId={roomId}
-                      subject={session.subject}
-                      courseTitle={session.courseTitle}
-                      userId={userId}
-                      userName={userName}
-                      userRole={userRole}
-                      isStaff={isStaff}
-                      isAdmin={isAdmin}
-                      isAuthenticated={isAuthenticated}
-                      onCallStateChange={setVideoCallState}
-                      onStartLiveClass={onStartLiveClass}
-                      onEndLiveClass={onEndLiveClass}
-                      onSignIn={onSignIn}
-                      handRaised={handRaised}
-                      onToggleHand={handleToggleHand}
-                      canSpeakByTutor={canSpeakByTutor}
-                      forceMutedByTutor={forceMutedByTutor}
-                      removedByTutor={removedByTutor}
-                      moderationParticipants={participants}
-                      onAllowSpeak={handleAllowSpeak}
-                      onMuteParticipant={handleMuteParticipant}
-                      onRemoveParticipant={handleRemoveParticipant}
-                    />
-                  )}
-                </>
+                <SfuVideoPanel
+                  key={`sfu-${roomId}`}
+                  roomId={roomId}
+                  subject={session.subject}
+                  courseTitle={session.courseTitle}
+                  userId={userId}
+                  userName={userName}
+                  userRole={userRole}
+                  isStaff={isStaff}
+                  isAdmin={isAdmin}
+                  isAuthenticated={isAuthenticated}
+                  onCallStateChange={setVideoCallState}
+                  onStartLiveClass={onStartLiveClass}
+                  onEndLiveClass={onEndLiveClass}
+                  onSignIn={onSignIn}
+                  handRaised={handRaised}
+                  onToggleHand={handleToggleHand}
+                  canSpeakByTutor={canSpeakByTutor}
+                  forceMutedByTutor={forceMutedByTutor}
+                  removedByTutor={removedByTutor}
+                  moderationParticipants={participants}
+                  onAllowSpeak={handleAllowSpeak}
+                  onAllowCamera={handleAllowCamera}
+                  onMuteParticipant={handleMuteParticipant}
+                  onRemoveParticipant={handleRemoveParticipant}
+                />
               ) : (
                 <div className="flex-1 flex items-center justify-center p-6 sm:p-8">
                   <div className="max-w-md w-full bg-white rounded-lg p-6 sm:p-8 text-center space-y-4">

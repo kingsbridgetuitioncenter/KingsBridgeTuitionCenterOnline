@@ -272,7 +272,7 @@ async function sfuRequest<T>(
 
     if (resp.status === 404 && path.includes('/sfu/')) {
       throw new SfuApiError(
-        `Cloudflare SFU endpoint ${path} is temporarily unavailable on vptu-live-classroom. Switching to P2P fallback.`,
+        `Cloudflare SFU endpoint ${path} is temporarily unavailable. Please click Retry SFU to reconnect.`,
         404,
         'SFU_ENDPOINT_MISSING',
         path,
