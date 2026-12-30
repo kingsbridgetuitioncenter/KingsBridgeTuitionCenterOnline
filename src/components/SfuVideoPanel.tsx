@@ -395,6 +395,7 @@ export function SfuVideoPanel({
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [busyModerationUid, setBusyModerationUid] = useState<string | null>(null);
   const [recordingActive, setRecordingActive] = useState(false);
   const [recordingBusy, setRecordingBusy] = useState(false);
@@ -438,6 +439,7 @@ export function SfuVideoPanel({
   const onEndLiveClassRef = useRef(onEndLiveClass);
   const onSetRecordingStateRef = useRef(onSetRecordingState);
   const onLocalRecordingChangeRef = useRef(onLocalRecordingChange);
+  const recordingStateRef = useRef(recordingState);
   const getBoardSnapshotRef = useRef(getBoardSnapshot);
   const recorderRef = useRef<ClassroomRecorder | null>(null);
   const recordingActiveRef = useRef(false);
@@ -483,6 +485,7 @@ export function SfuVideoPanel({
     onEndLiveClassRef.current = onEndLiveClass;
     onSetRecordingStateRef.current = onSetRecordingState;
     onLocalRecordingChangeRef.current = onLocalRecordingChange;
+    recordingStateRef.current = recordingState;
     getBoardSnapshotRef.current = getBoardSnapshot;
     subjectRef.current = subject;
     courseTitleRef.current = courseTitle;
@@ -494,6 +497,7 @@ export function SfuVideoPanel({
     onLocalRecordingChange,
     onSetRecordingState,
     onStartLiveClass,
+    recordingState,
     subject,
     userName,
   ]);
@@ -698,15 +702,20 @@ export function SfuVideoPanel({
           'Recording finished, but automatic download was blocked by the browser. Click Download Recording below.',
         );
       }
-      await onSetRecordingStateRef.current?.({
-        isRecording: false,
-        recordingByUid: userId,
-        recordingByName: userNameRef.current || 'Tutor',
-        recordingStartedAt: recordingStartTimeRef.current,
-        recordingStoppedAt: Date.now(),
-      }).catch((err) => {
-        console.error('Could not clear Firestore recording state:', err);
-      });
+      const activeRec = recordingStateRef.current;
+      const ownsRecording =
+        !activeRec?.isRecording || !activeRec.recordingByUid || activeRec.recordingByUid === userId;
+      if (ownsRecording) {
+        await onSetRecordingStateRef.current?.({
+          isRecording: false,
+          recordingByUid: userId,
+          recordingByName: userNameRef.current || 'Tutor',
+          recordingStartedAt: recordingStartTimeRef.current,
+          recordingStoppedAt: Date.now(),
+        }).catch((err) => {
+          console.error('Could not clear Firestore recording state:', err);
+        });
+      }
     } catch (err) {
       recordingActiveRef.current = false;
       setRecordingActive(false);
@@ -717,13 +726,18 @@ export function SfuVideoPanel({
           ? err.message
           : 'Could not finalize the recording. Nothing was marked as saved.',
       );
-      await onSetRecordingStateRef.current?.({
-        isRecording: false,
-        recordingByUid: userId,
-        recordingByName: userNameRef.current || 'Tutor',
-        recordingStartedAt: recordingStartTimeRef.current,
-        recordingStoppedAt: Date.now(),
-      }).catch(() => {});
+      const activeRec = recordingStateRef.current;
+      const ownsRecording =
+        !activeRec?.isRecording || !activeRec.recordingByUid || activeRec.recordingByUid === userId;
+      if (ownsRecording) {
+        await onSetRecordingStateRef.current?.({
+          isRecording: false,
+          recordingByUid: userId,
+          recordingByName: userNameRef.current || 'Tutor',
+          recordingStartedAt: recordingStartTimeRef.current,
+          recordingStoppedAt: Date.now(),
+        }).catch(() => {});
+      }
     } finally {
       recorderRef.current = null;
       recordingBusyRef.current = false;
@@ -733,6 +747,13 @@ export function SfuVideoPanel({
 
   const handleOpenRecordConfirm = () => {
     if (!isStaff || !isAuthenticated || recordingBusyRef.current || recordingActiveRef.current) {
+      return;
+    }
+    const activeRec = recordingStateRef.current;
+    if (activeRec?.isRecording && activeRec.recordingByUid && activeRec.recordingByUid !== userId) {
+      setRecordingError(
+        `${activeRec.recordingByName || 'Another host'} is already recording this class. Only one recording can run at a time.`,
+      );
       return;
     }
     setRecordingError('');
@@ -747,6 +768,14 @@ export function SfuVideoPanel({
       return;
     }
     if (recordingBusyRef.current || recordingActiveRef.current) return;
+    const activeRec = recordingStateRef.current;
+    if (activeRec?.isRecording && activeRec.recordingByUid && activeRec.recordingByUid !== userId) {
+      setShowRecordConfirm(false);
+      setRecordingError(
+        `${activeRec.recordingByName || 'Another host'} is already recording this class. Only one recording can run at a time.`,
+      );
+      return;
+    }
 
     const format = detectRecordingFormat();
     setRecordingFormat(format);
@@ -794,13 +823,18 @@ export function SfuVideoPanel({
         } else {
           setRecordingError(errMsg || 'Recording stopped unexpectedly with no playable data.');
         }
-        void onSetRecordingStateRef.current?.({
-          isRecording: false,
-          recordingByUid: userId,
-          recordingByName: userNameRef.current || 'Tutor',
-          recordingStartedAt: recordingStartTimeRef.current,
-          recordingStoppedAt: Date.now(),
-        }).catch(() => {});
+        const activeRec = recordingStateRef.current;
+        const ownsRecording =
+          !activeRec?.isRecording || !activeRec.recordingByUid || activeRec.recordingByUid === userId;
+        if (ownsRecording) {
+          void onSetRecordingStateRef.current?.({
+            isRecording: false,
+            recordingByUid: userId,
+            recordingByName: userNameRef.current || 'Tutor',
+            recordingStartedAt: recordingStartTimeRef.current,
+            recordingStoppedAt: Date.now(),
+          }).catch(() => {});
+        }
       },
     });
 
@@ -1934,13 +1968,18 @@ export function SfuVideoPanel({
       if (recordingActiveRef.current) {
         recordingActiveRef.current = false;
         onLocalRecordingChangeRef.current?.(false);
-        void onSetRecordingStateRef.current?.({
-          isRecording: false,
-          recordingByUid: userId,
-          recordingByName: userNameRef.current || 'Tutor',
-          recordingStartedAt: recordingStartTimeRef.current,
-          recordingStoppedAt: Date.now(),
-        }).catch(() => {});
+        const activeRec = recordingStateRef.current;
+        const ownsRecording =
+          !activeRec?.isRecording || !activeRec.recordingByUid || activeRec.recordingByUid === userId;
+        if (ownsRecording) {
+          void onSetRecordingStateRef.current?.({
+            isRecording: false,
+            recordingByUid: userId,
+            recordingByName: userNameRef.current || 'Tutor',
+            recordingStartedAt: recordingStartTimeRef.current,
+            recordingStoppedAt: Date.now(),
+          }).catch(() => {});
+        }
       }
       if (recorderRef.current) {
         recorderRef.current.destroy();
@@ -2080,6 +2119,16 @@ export function SfuVideoPanel({
   const secondaryRemoteTiles = featuredRemoteTile
     ? remoteTiles.filter((t) => t.tileKey !== featuredRemoteTile.tileKey)
     : [];
+
+  const recordedByOther = Boolean(
+    recordingState?.isRecording &&
+      recordingState.recordingByUid &&
+      recordingState.recordingByUid !== userId &&
+      !recordingActive,
+  );
+  const activeCoHosts = mergedParticipants.filter(
+    (p) => isHostRole(p.role) && p.connected,
+  );
 
   const liveParams = new URLSearchParams({
     view: 'live',
@@ -2657,22 +2706,41 @@ export function SfuVideoPanel({
             {isStaff && isAuthenticated && (
               <button
                 type="button"
-                disabled={recordingBusy}
+                disabled={recordingBusy || recordedByOther}
                 onClick={() =>
                   recordingActive ? void stopRecordingInternal() : handleOpenRecordConfirm()
                 }
-                aria-label={recordingActive ? 'Stop Recording' : 'Record Class'}
-                title={recordingActive ? 'Stop Recording' : 'Record Class'}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 cursor-pointer whitespace-nowrap ${
+                aria-label={
                   recordingActive
-                    ? 'bg-[#B42318] text-white hover:bg-[#912018]'
-                    : 'bg-white/15 text-white hover:bg-white/25'
+                    ? 'Stop Recording'
+                    : recordedByOther
+                      ? `${recordingState?.recordingByName || 'Another host'} is recording`
+                      : 'Record Class'
+                }
+                title={
+                  recordingActive
+                    ? 'Stop Recording'
+                    : recordedByOther
+                      ? `${recordingState?.recordingByName || 'Another host'} is currently recording this class`
+                      : 'Record Class'
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 whitespace-nowrap ${
+                  recordingActive
+                    ? 'bg-[#B42318] text-white hover:bg-[#912018] cursor-pointer'
+                    : recordedByOther
+                      ? 'bg-[#912018]/35 text-[#FECACA] border border-[#FDA29B]/40 cursor-not-allowed'
+                      : 'bg-white/15 text-white hover:bg-white/25 cursor-pointer'
                 }`}
               >
                 {recordingActive ? (
                   <>
                     <Square className="w-3.5 h-3.5 fill-current" />
                     <span>{formatRecordingDuration(recordingElapsedMs)}</span>
+                  </>
+                ) : recordedByOther ? (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-[#FDA29B] animate-pulse shrink-0" />
+                    <span className="hidden sm:inline">Recording</span>
                   </>
                 ) : (
                   <>
@@ -2768,7 +2836,13 @@ export function SfuVideoPanel({
 
             <button
               type="button"
-              onClick={() => void closePeerAndTracks(true, isStaff && !watchOnly)}
+              onClick={() => {
+                if (isStaff && !watchOnly) {
+                  setShowExitConfirm(true);
+                } else {
+                  void closePeerAndTracks(true, false);
+                }
+              }}
               className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-semibold bg-[#B42318] text-white hover:bg-[#912018] rounded-lg cursor-pointer whitespace-nowrap"
             >
               <PhoneOff className="w-4 h-4" />
@@ -2812,7 +2886,19 @@ export function SfuVideoPanel({
                             </span>
                           )}
                         </div>
-                        {!peerIsHost && (
+                        {peerIsHost ? (
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-white/10 text-white/85 rounded">
+                              Co-Host
+                            </span>
+                            {recordingState?.isRecording && recordingState.recordingByUid === p.uid && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-[#B42318] text-white rounded">
+                                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                                Recording
+                              </span>
+                            )}
+                          </div>
+                        ) : (
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                             <button
                               type="button"
@@ -2938,11 +3024,6 @@ export function SfuVideoPanel({
                   <strong>Device &amp; memory note:</strong> Keep this browser tab open and the screen awake.
                   Mobile browsers (Android Chrome / iPhone Safari) may interrupt recording if you lock your phone
                   or switch apps, and long recordings use significant browser memory.
-                  {recordingState?.isRecording && recordingState.recordingByUid !== userId && (
-                    <p className="mt-1.5 font-semibold text-[#912018]">
-                      Note: {recordingState.recordingByName || 'Another tutor'} is already marked as recording this room.
-                    </p>
-                  )}
                 </div>
               </div>
             )}
@@ -2966,6 +3047,95 @@ export function SfuVideoPanel({
                   Start Recording
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showExitConfirm && isStaff && !watchOnly && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-confirm-title"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+        >
+          <div className="max-w-md w-full bg-white rounded-xl shadow-xl border border-[#E2E5DE] p-6 space-y-4 text-[#13201B]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-[#FEF3F2] text-[#B42318] flex items-center justify-center shrink-0">
+                  <PhoneOff className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 id="exit-confirm-title" className="font-serif text-lg font-semibold">
+                    Leave or End Live Class?
+                  </h3>
+                  <p className="text-xs text-[#52605A]">
+                    {subject} · {courseTitle}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExitConfirm(false)}
+                aria-label="Close exit options"
+                className="p-1 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs text-[#52605A] leading-relaxed">
+              {activeCoHosts.length > 0 ? (
+                <div className="p-2.5 rounded-lg bg-[#E8F0ED] border border-[#0F4C3A]/20 text-[#0F4C3A]">
+                  <strong>
+                    {activeCoHosts.length === 1
+                      ? `${activeCoHosts[0].name} is still hosting`
+                      : `${activeCoHosts.length} co-hosts are still active`}
+                  </strong>{' '}
+                  in this room. Choose <strong>Leave Class</strong> to exit without interrupting them.
+                </div>
+              ) : (
+                <p>
+                  Choose <strong className="text-[#13201B]">Leave Class</strong> to step out while keeping
+                  the room open, or <strong className="text-[#912018]">End for Everyone</strong> to close
+                  the live session for all students.
+                </p>
+              )}
+              {recordingActive && (
+                <p className="text-[#912018] font-medium">
+                  Your active recording will stop and save to your device before exiting.
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowExitConfirm(false)}
+                className="px-3.5 py-2 text-xs font-semibold text-[#52605A] bg-[#F1F2EE] rounded-lg hover:bg-[#E2E5DE] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExitConfirm(false);
+                  void closePeerAndTracks(true, false);
+                }}
+                className="px-3.5 py-2 text-xs font-semibold text-[#0F4C3A] bg-[#E8F0ED] border border-[#0F4C3A]/25 rounded-lg hover:bg-[#D5E5DE] cursor-pointer"
+              >
+                Leave Class
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExitConfirm(false);
+                  void closePeerAndTracks(true, true);
+                }}
+                className="px-4 py-2 text-xs font-semibold bg-[#B42318] text-white rounded-lg hover:bg-[#912018] cursor-pointer"
+              >
+                End for Everyone
+              </button>
             </div>
           </div>
         </div>
