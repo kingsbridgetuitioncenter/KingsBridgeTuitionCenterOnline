@@ -585,12 +585,27 @@ export async function updateStudentPaidSubjects(
   }
 }
 
-export async function deleteStudentRecord(studentId: string): Promise<void> {
+export async function deleteStudentRecord(
+  studentId: string,
+  linkedUserUid?: string,
+): Promise<{deletedUserProfile: boolean}> {
   try {
     await deleteDoc(doc(db, 'students', studentId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `students/${studentId}`);
   }
+  const cleanUid = (linkedUserUid || '').trim();
+  const currentUid = auth.currentUser?.uid || '';
+  if (cleanUid && cleanUid !== currentUid && /^[a-zA-Z0-9_-]{1,128}$/.test(cleanUid)) {
+    try {
+      await deleteDoc(doc(db, 'users', cleanUid));
+      return {deletedUserProfile: true};
+    } catch {
+      // Student roster doc is already deleted; user profile cleanup is best-effort
+      return {deletedUserProfile: false};
+    }
+  }
+  return {deletedUserProfile: false};
 }
 
 export async function createClassSession(input: {

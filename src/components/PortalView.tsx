@@ -2959,13 +2959,34 @@ export function PortalView({
                                   {isAdmin && (
                                     <button
                                       type="button"
+                                      disabled={actionBusy}
                                       aria-label={`Remove ${s.fullName}`}
+                                      title="Remove learner from roster"
                                       onClick={async () => {
-                                        await deleteStudentRecord(s.id);
-                                        await onRefresh();
-                                        notify('Learner removed.');
+                                        setActionBusy(true);
+                                        try {
+                                          const hasSiblingWithSameLogin = Boolean(
+                                            s.parentUid &&
+                                              students.some(
+                                                (other) => other.id !== s.id && other.parentUid === s.parentUid,
+                                              ),
+                                          );
+                                          const uidToDelete =
+                                            s.parentUid && !hasSiblingWithSameLogin ? s.parentUid : undefined;
+                                          await deleteStudentRecord(s.id, uidToDelete);
+                                          await onRefresh();
+                                          notify(
+                                            uidToDelete
+                                              ? `${s.fullName} removed. Note: to stop their email/password login from signing back in, disable or delete it in Firebase Console → Authentication → Users (or use Disable instead).`
+                                              : `${s.fullName} removed from roster.`,
+                                          );
+                                        } catch {
+                                          notify('Could not remove learner. Please check permissions and try again.');
+                                        } finally {
+                                          setActionBusy(false);
+                                        }
                                       }}
-                                      className="text-[#52605A] hover:text-[#B42318] p-1 cursor-pointer"
+                                      className="text-[#52605A] hover:text-[#B42318] disabled:opacity-50 p-1 cursor-pointer"
                                     >
                                       <Trash2 className="w-4 h-4" />
                                     </button>

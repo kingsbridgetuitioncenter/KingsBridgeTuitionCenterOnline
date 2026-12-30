@@ -277,7 +277,7 @@ function SfuRemoteVideoTile({
           muted
           className="w-full h-full object-contain bg-black"
         />
-      ) : (
+      ) : isFeatured ? (
         <div className="flex flex-col items-center gap-2 text-white/80 p-6 text-center">
           <div className="w-16 h-16 rounded-full bg-[#0F4C3A] border border-white/20 flex items-center justify-center font-serif text-2xl font-semibold text-white">
             {tile.name.trim().slice(0, 1).toUpperCase() || 'T'}
@@ -286,10 +286,19 @@ function SfuRemoteVideoTile({
           <p className="text-xs text-white/65">
             {isConnected
               ? tile.hasAudio
-                ? 'Live voice connected via SFU'
+                ? 'Live voice connected'
                 : 'Waiting for media frames...'
-              : 'Connecting to SFU stream...'}
+              : 'Connecting to stream...'}
           </p>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center justify-center gap-1 text-white/80 px-2 py-6 text-center">
+          <div className="w-9 h-9 rounded-full bg-[#0F4C3A] border border-white/20 flex items-center justify-center font-serif text-sm font-semibold text-white">
+            {tile.name.trim().slice(0, 1).toUpperCase() || 'T'}
+          </div>
+          {!isConnected && (
+            <p className="text-[10px] text-white/60 leading-none">Connecting…</p>
+          )}
         </div>
       )}
       <audio ref={audioRef} autoPlay playsInline muted={speakerMuted} className="sr-only" />
@@ -311,7 +320,7 @@ function SfuRemoteVideoTile({
             }`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-            {tile.isScreen ? 'Screen' : tile.isHost ? 'SFU Live Tutor' : 'SFU Speaker'}
+            {tile.isScreen ? 'Screen' : tile.isHost ? 'Live Tutor' : 'Speaker'}
           </span>
         </div>
         {hasLiveVideo && (
@@ -1299,8 +1308,9 @@ export function SfuVideoPanel({
         }
 
         if (failedDescriptions.length > 0) {
+          console.warn('SFU track publish failed:', failedDescriptions);
           setPartialNotice(
-            `Some tracks did not publish (${failedDescriptions.join('; ')}). Check permissions and retry.`,
+            'Your microphone or camera could not connect right now. Check browser permissions and try again.',
           );
         } else {
           setPartialNotice('');
@@ -1440,9 +1450,17 @@ export function SfuVideoPanel({
           }
 
           if (partialErrors.length > 0) {
-            setPartialNotice(
-              `Some classroom streams could not load (${partialErrors.join('; ')}). Retrying automatically.`,
+            console.warn('SFU track subscribe retry:', partialErrors);
+            const hasInitializing = partialErrors.some((msg) =>
+              /track not found|initializing|not active/i.test(msg),
             );
+            setPartialNotice(
+              hasInitializing
+                ? "A participant's audio or video stream is still connecting. Retrying automatically..."
+                : 'Some classroom audio or video streams are reconnecting. Retrying automatically...',
+            );
+          } else {
+            setPartialNotice('');
           }
           syncRemoteTiles();
         }
@@ -2548,7 +2566,9 @@ export function SfuVideoPanel({
                 {effectiveCanSpeak && effectiveCanCamera
                   ? 'Your tutor allowed you to use your microphone and camera.'
                   : effectiveCanSpeak
-                    ? 'Your tutor allowed you to speak. Tap Unmute Mic below.'
+                    ? micMuted || !hasPublishedMic
+                      ? 'Your tutor allowed you to speak. Tap Unmute below.'
+                      : 'Your microphone is active. Tap Mute below anytime.'
                     : 'Your tutor allowed you to turn on your camera.'}
               </span>
             </div>
