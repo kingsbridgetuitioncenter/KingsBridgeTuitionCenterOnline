@@ -8,14 +8,15 @@ import {
   Disc,
   Download,
   Eye,
-  Hand,
   Maximize2,
   Mic,
   MicOff,
   MonitorUp,
+  MoreHorizontal,
   PhoneOff,
   Radio,
   RefreshCw,
+  Share2,
   Square,
   SwitchCamera,
   UserX,
@@ -390,8 +391,10 @@ export function SfuVideoPanel({
   const [backendMissing, setBackendMissing] = useState(false);
   const [canRetrySfu, setCanRetrySfu] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [showParticipantsBar, setShowParticipantsBar] = useState(isStaff);
+  const [showParticipantsBar, setShowParticipantsBar] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [showShareMenu, setShowShareMenu] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [busyModerationUid, setBusyModerationUid] = useState<string | null>(null);
   const [recordingActive, setRecordingActive] = useState(false);
   const [recordingBusy, setRecordingBusy] = useState(false);
@@ -447,6 +450,33 @@ export function SfuVideoPanel({
   const subjectRef = useRef(subject);
   const courseTitleRef = useRef(courseTitle);
   const userNameRef = useRef(userName);
+  const shareMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showShareMenu && !showMoreMenu) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (showShareMenu && shareMenuRef.current && !shareMenuRef.current.contains(target)) {
+        setShowShareMenu(false);
+      }
+      if (showMoreMenu && moreMenuRef.current && !moreMenuRef.current.contains(target)) {
+        setShowMoreMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowShareMenu(false);
+        setShowMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showMoreMenu, showShareMenu]);
 
   useEffect(() => {
     onStartLiveClassRef.current = onStartLiveClass;
@@ -2078,84 +2108,105 @@ export function SfuVideoPanel({
   return (
     <div className="flex-1 bg-[#13201B] flex flex-col">
       {/* Top Bar */}
-      <div className="px-3 sm:px-4 py-2.5 bg-[#0D1713] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-white/85">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap">
-            Cloudflare SFU
-          </span>
+      <div className="px-3 sm:px-4 py-2 bg-[#0D1713] border-b border-white/10 flex items-center justify-between gap-2 text-xs text-white/85">
+        <div className="flex items-center gap-2 min-w-0">
           {inCall && connState === 'connected' ? (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap">
+            <span
+              title="Connected via Cloudflare SFU"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap shrink-0"
+            >
               <span className="w-1.5 h-1.5 rounded-full bg-[#6CE9A6]" />
-              Connected
+              Live
             </span>
           ) : inCall && failedCount > 0 ? (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#7A271A] text-white rounded whitespace-nowrap">
-              Disconnected
+            <span
+              title="Cloudflare SFU disconnected"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#7A271A] text-white rounded whitespace-nowrap shrink-0"
+            >
+              Offline
             </span>
           ) : inCall ? (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#9C7125]/80 text-white rounded whitespace-nowrap">
+            <span
+              title="Connecting to Cloudflare SFU"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#9C7125]/80 text-white rounded whitespace-nowrap shrink-0"
+            >
               Connecting
             </span>
-          ) : null}
-          <span className="font-semibold text-white whitespace-nowrap">{subject}</span>
-          <span className="inline-flex items-center gap-1 text-[11px] text-white/75 whitespace-nowrap">
+          ) : (
+            <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase bg-[#0F4C3A] text-white rounded whitespace-nowrap shrink-0">
+              SFU
+            </span>
+          )}
+          <span className="font-semibold text-white truncate">{subject}</span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-white/70 whitespace-nowrap shrink-0">
             <Users className="w-3 h-3" />
-            {mergedParticipants.length} other{mergedParticipants.length === 1 ? '' : 's'}
+            {mergedParticipants.length}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {isStaff && isAuthenticated && (
-            recordingActive ? (
-              <button
-                type="button"
-                disabled={recordingBusy}
-                onClick={() => void stopRecordingInternal()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-[#B42318] text-white rounded hover:bg-[#912018] disabled:opacity-60 cursor-pointer whitespace-nowrap"
-              >
-                <Square className="w-3 h-3 fill-current" />
-                REC {formatRecordingDuration(recordingElapsedMs)} · Stop
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={recordingBusy || !inCall}
-                onClick={handleOpenRecordConfirm}
-                title={inCall ? 'Record this live classroom to your device' : 'Join or start the live class first to record'}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#B42318]/90 hover:bg-[#B42318] disabled:opacity-45 rounded cursor-pointer whitespace-nowrap"
-              >
-                <Disc className="w-3 h-3" />
-                {recordingBusy ? 'Starting...' : 'Record Class'}
-              </button>
-            )
-          )}
-          {isStaff && (
-            <button
-              type="button"
-              onClick={() => setShowDiagnostics((v) => !v)}
-              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
-                showDiagnostics ? 'bg-[#0F4C3A] text-white' : 'text-white/90 bg-white/10 hover:bg-white/20'
-              }`}
-            >
-              <Activity className="w-3 h-3" />
-              Diagnostics
-            </button>
-          )}
+
+        <div className="relative flex items-center gap-1.5 shrink-0" ref={shareMenuRef}>
           <button
             type="button"
-            onClick={handleCopyInvite}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/90 bg-white/10 hover:bg-white/20 rounded cursor-pointer whitespace-nowrap"
+            onClick={() => setShowShareMenu((v) => !v)}
+            aria-expanded={showShareMenu}
+            aria-haspopup="menu"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
+              showShareMenu
+                ? 'bg-[#0F4C3A] text-white'
+                : 'text-white/90 bg-white/10 hover:bg-white/20'
+            }`}
           >
-            {copiedLink ? <Check className="w-3 h-3 text-[#6CE9A6]" /> : <Copy className="w-3 h-3" />}
-            {copiedLink ? 'Copied!' : 'Copy Class Link'}
+            {copiedLink ? (
+              <Check className="w-3.5 h-3.5 text-[#6CE9A6]" />
+            ) : (
+              <Share2 className="w-3.5 h-3.5" />
+            )}
+            <span>{copiedLink ? 'Copied!' : 'Invite'}</span>
           </button>
-          <a
-            href={whatsappInviteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white bg-[#0F4C3A] hover:bg-[#14634C] rounded whitespace-nowrap"
-          >
-            WhatsApp
-          </a>
+          {showShareMenu && (
+            <div
+              role="menu"
+              className="absolute right-0 top-full mt-1.5 w-48 bg-[#0D1713] border border-white/15 rounded-lg shadow-xl py-1 z-40 text-xs text-white"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  handleCopyInvite();
+                  setShowShareMenu(false);
+                }}
+                className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-white/10 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 text-white/75" />
+                Copy Class Link
+              </button>
+              <a
+                href={whatsappInviteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                onClick={() => setShowShareMenu(false)}
+                className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-white/10"
+              >
+                <Share2 className="w-3.5 h-3.5 text-[#6CE9A6]" />
+                Share on WhatsApp
+              </a>
+              {isStaff && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowDiagnostics((v) => !v);
+                    setShowShareMenu(false);
+                  }}
+                  className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-white/10 border-t border-white/10 cursor-pointer"
+                >
+                  <Activity className="w-3.5 h-3.5 text-white/75" />
+                  {showDiagnostics ? 'Hide Diagnostics' : 'SFU Diagnostics'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -2544,16 +2595,18 @@ export function SfuVideoPanel({
           )}
 
           {/* Controls */}
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-2 border-t border-white/10">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-2 border-t border-white/10">
             <button
               type="button"
               onClick={() => setSpeakerMuted((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+              aria-label={speakerMuted ? 'Unmute Sound' : 'Sound On'}
+              title={speakerMuted ? 'Unmute Sound' : 'Sound On'}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${
                 speakerMuted ? 'bg-[#B42318] text-white' : 'bg-white/15 text-white hover:bg-white/25'
               }`}
             >
               {speakerMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              <span className="hidden sm:inline">{speakerMuted ? 'Unmute Sound' : 'Sound On'}</span>
+              <span className="hidden md:inline">{speakerMuted ? 'Sound Off' : 'Sound'}</span>
             </button>
 
             {effectiveCanSpeak && (
@@ -2561,7 +2614,7 @@ export function SfuVideoPanel({
                 type="button"
                 disabled={micBusy || joining}
                 onClick={() => void handleToggleMic()}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 cursor-pointer whitespace-nowrap ${
                   micMuted || !hasPublishedMic
                     ? 'bg-[#0F4C3A] text-white hover:bg-[#14634C]'
                     : 'bg-white/15 text-white hover:bg-white/25'
@@ -2572,11 +2625,13 @@ export function SfuVideoPanel({
                 ) : (
                   <Mic className="w-4 h-4" />
                 )}
-                {micBusy
-                  ? 'Updating Mic...'
-                  : !hasPublishedMic || micMuted
-                    ? 'Unmute Mic'
-                    : 'Mute Mic'}
+                <span>
+                  {micBusy
+                    ? 'Updating...'
+                    : !hasPublishedMic || micMuted
+                      ? 'Unmute'
+                      : 'Mute'}
+                </span>
               </button>
             )}
 
@@ -2584,7 +2639,7 @@ export function SfuVideoPanel({
               <button
                 type="button"
                 onClick={() => void handleToggleCam()}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${
                   camOff || !hasPublishedCam
                     ? 'bg-[#0F4C3A] text-white hover:bg-[#14634C]'
                     : 'bg-white/15 text-white hover:bg-white/25'
@@ -2595,19 +2650,7 @@ export function SfuVideoPanel({
                 ) : (
                   <Video className="w-4 h-4" />
                 )}
-                {!hasPublishedCam ? 'Turn Cam On' : camOff ? 'Turn Cam On' : 'Pause Cam'}
-              </button>
-            )}
-
-            {effectiveCanCamera && hasPublishedCam && !camOff && !sharingScreen && (
-              <button
-                type="button"
-                onClick={() => void handleFlipCamera()}
-                title="Switch Front/Back Camera"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white/15 text-white hover:bg-white/25 rounded-lg cursor-pointer"
-              >
-                <SwitchCamera className="w-4 h-4" />
-                Flip
+                <span>{!hasPublishedCam || camOff ? 'Cam On' : 'Cam Off'}</span>
               </button>
             )}
 
@@ -2618,7 +2661,9 @@ export function SfuVideoPanel({
                 onClick={() =>
                   recordingActive ? void stopRecordingInternal() : handleOpenRecordConfirm()
                 }
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 cursor-pointer ${
+                aria-label={recordingActive ? 'Stop Recording' : 'Record Class'}
+                title={recordingActive ? 'Stop Recording' : 'Record Class'}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 cursor-pointer whitespace-nowrap ${
                   recordingActive
                     ? 'bg-[#B42318] text-white hover:bg-[#912018]'
                     : 'bg-white/15 text-white hover:bg-white/25'
@@ -2627,12 +2672,14 @@ export function SfuVideoPanel({
                 {recordingActive ? (
                   <>
                     <Square className="w-3.5 h-3.5 fill-current" />
-                    Stop ({formatRecordingDuration(recordingElapsedMs)})
+                    <span>{formatRecordingDuration(recordingElapsedMs)}</span>
                   </>
                 ) : (
                   <>
                     <Disc className="w-4 h-4 text-[#FDA29B]" />
-                    <span className="hidden sm:inline">Record Class</span>
+                    <span className="hidden sm:inline">
+                      {recordingBusy ? 'Starting...' : 'Record'}
+                    </span>
                   </>
                 )}
               </button>
@@ -2642,27 +2689,16 @@ export function SfuVideoPanel({
               <button
                 type="button"
                 onClick={() => void handleToggleScreenShare()}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                aria-label={sharingScreen ? 'Stop Sharing' : 'Share Screen'}
+                title={sharingScreen ? 'Stop Sharing' : 'Share Screen'}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${
                   sharingScreen ? 'bg-[#0F4C3A] text-white' : 'bg-white/15 text-white hover:bg-white/25'
                 }`}
               >
                 <MonitorUp className="w-4 h-4" />
-                <span className="hidden sm:inline">
-                  {sharingScreen ? 'Stop Sharing' : 'Share Screen'}
+                <span className="hidden md:inline">
+                  {sharingScreen ? 'Stop Share' : 'Share'}
                 </span>
-              </button>
-            )}
-
-            {!isStaff && onToggleHand && (
-              <button
-                type="button"
-                onClick={onToggleHand}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
-                  handRaised ? 'bg-[#9C7125] text-white' : 'bg-white/15 text-white hover:bg-white/25'
-                }`}
-              >
-                <Hand className="w-4 h-4" />
-                {handRaised ? 'Lower Hand' : 'Raise Hand'}
               </button>
             )}
 
@@ -2670,33 +2706,73 @@ export function SfuVideoPanel({
               <button
                 type="button"
                 onClick={() => setShowParticipantsBar((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                aria-label={`Participants (${mergedParticipants.length})`}
+                title="Manage Participants & Permissions"
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${
                   showParticipantsBar ? 'bg-[#0F4C3A] text-white' : 'bg-white/15 text-white hover:bg-white/25'
                 }`}
               >
                 <Users className="w-4 h-4" />
-                <span className="hidden sm:inline">
-                  Participants ({mergedParticipants.length})
-                </span>
+                <span>{mergedParticipants.length}</span>
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => void handleReconnect()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white/15 text-white hover:bg-white/25 rounded-lg cursor-pointer"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span className="hidden sm:inline">Reconnect</span>
-            </button>
+            <div className="relative" ref={moreMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowMoreMenu((v) => !v)}
+                aria-expanded={showMoreMenu}
+                aria-haspopup="menu"
+                aria-label="More call options"
+                title="More call options"
+                className={`inline-flex items-center justify-center px-2.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                  showMoreMenu ? 'bg-[#0F4C3A] text-white' : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+              {showMoreMenu && (
+                <div
+                  role="menu"
+                  className="absolute right-0 bottom-full mb-2 w-48 bg-[#0D1713] border border-white/15 rounded-lg shadow-xl py-1 z-40 text-xs text-white"
+                >
+                  {effectiveCanCamera && hasPublishedCam && !camOff && !sharingScreen && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        void handleFlipCamera();
+                      }}
+                      className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-white/10 cursor-pointer"
+                    >
+                      <SwitchCamera className="w-3.5 h-3.5 text-white/75" />
+                      Flip Camera
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      void handleReconnect();
+                    }}
+                    className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-white/10 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-white/75" />
+                    Reconnect SFU
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
               onClick={() => void closePeerAndTracks(true, isStaff && !watchOnly)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#B42318] text-white hover:bg-[#912018] rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-semibold bg-[#B42318] text-white hover:bg-[#912018] rounded-lg cursor-pointer whitespace-nowrap"
             >
               <PhoneOff className="w-4 h-4" />
-              {isStaff && !watchOnly ? 'End Live Class' : 'Leave Class'}
+              <span>{isStaff && !watchOnly ? 'End' : 'Leave'}</span>
             </button>
           </div>
 

@@ -1206,10 +1206,10 @@ export function LiveClassroomView({
             </span>
           </span>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline text-white/85 text-[11px]">
+            <span className="hidden md:inline text-white/85 text-[11px]">
               Audio, video, screen share &amp; whiteboard may be recorded
             </span>
-            {isStaff && isAuthenticated && localRecordingActive && (
+            {isStaff && isAuthenticated && localRecordingActive && stageMode !== 'video' && (
               <button
                 type="button"
                 onClick={() => void stopLocalRecordingRef.current?.()}
