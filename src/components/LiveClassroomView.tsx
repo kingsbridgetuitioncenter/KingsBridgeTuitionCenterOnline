@@ -37,6 +37,8 @@ import type {VideoCallState} from './BuiltInVideoPanel';
 import {SfuVideoPanel} from './SfuVideoPanel';
 import {
   isSfuConfigured,
+  leaveSfuRoom,
+  leaveSfuRoomBeacon,
   removeSfuParticipant,
   setSfuCameraPermission,
   setSfuSpeakingPermission,
@@ -47,6 +49,7 @@ import {
   clearClassroomStrokes,
   deleteClassroomComment,
   deleteClassroomStroke,
+  isParticipantActive,
   postClassroomComment,
   removeClassroomParticipant,
   removeParticipantFromClass,
@@ -62,6 +65,7 @@ import {
   subscribeToBoardPage,
   subscribeToClassroom,
   subscribeToClassroomComments,
+  touchClassroomParticipant,
   upsertClassroomParticipant,
   type BoardTheme,
   type ClassroomBoardPage,
@@ -185,6 +189,7 @@ export function LiveClassroomView({
   const lastTypingSentRef = useRef<number>(0);
   const isTypingSentRef = useRef<boolean>(false);
   const [typingTick, setTypingTick] = useState(0);
+  const [presenceTick, setPresenceTick] = useState(0);
   const [recordingState, setRecordingState] = useState<ClassroomRecordingState>({
     isRecording: false,
     recordingByUid: '',
@@ -200,6 +205,8 @@ export function LiveClassroomView({
   const boardPageRef = useRef<ClassroomBoardPage | null>(null);
   const prevIsRecordingRef = useRef(false);
   const stopLocalRecordingRef = useRef<(() => Promise<void>) | null>(null);
+  const removedByTutorRef = useRef(false);
+  const handRaisedRef = useRef(false);
 
   useEffect(() => {
     stageModeRef.current = stageMode;
@@ -316,7 +323,55 @@ export function LiveClassroomView({
       (message) => setPdfError(message),
     );
 
+    const heartbeatId = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && !removedByTutorRef.current) {
+        void touchClassroomParticipant(roomId, userId);
+      }
+    }, 60_000);
+
+    const presenceRefreshId = window.setInterval(() => {
+      setPresenceTick((t) => t + 1);
+    }, 30_000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !removedByTutorRef.current) {
+        void touchClassroomParticipant(roomId, userId);
+      }
+    };
+
+    const handlePageHide = (event: PageTransitionEvent) => {
+      if (event.persisted) return;
+      if (sfuAvailable) {
+        leaveSfuRoomBeacon(roomId);
+      }
+      if (!removedByTutorRef.current) {
+        void removeClassroomParticipant(roomId, userId);
+      }
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && !removedByTutorRef.current) {
+        void upsertClassroomParticipant(roomId, {
+          uid: userId,
+          name: userName,
+          role: userRole,
+          color: myColor,
+          handRaised: handRaisedRef.current,
+          ...(isStaff ? {canSpeak: true} : {}),
+        }).catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+
     return () => {
+      window.clearInterval(heartbeatId);
+      window.clearInterval(presenceRefreshId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
       if (typingTimerRef.current !== null) {
         window.clearTimeout(typingTimerRef.current);
         typingTimerRef.current = null;
@@ -325,9 +380,11 @@ export function LiveClassroomView({
       unsub();
       unsubComments();
       unsubBoardPage();
-      void removeClassroomParticipant(roomId, userId);
+      if (!removedByTutorRef.current) {
+        void removeClassroomParticipant(roomId, userId);
+      }
     };
-  }, [isAuthenticated, isStaff, roomId, userId, userName, userRole, myColor]);
+  }, [isAuthenticated, isStaff, roomId, sfuAvailable, userId, userName, userRole, myColor]);
 
   useEffect(() => {
     return () => {
@@ -912,6 +969,42 @@ export function LiveClassroomView({
   const forceMutedByTutor = !isStaff && Boolean(meParticipant?.forceMuted);
   const removedByTutor = !isStaff && Boolean(meParticipant?.removed);
 
+  useEffect(() => {
+    removedByTutorRef.current = removedByTutor;
+  }, [removedByTutor]);
+
+  useEffect(() => {
+    handRaisedRef.current = handRaised;
+  }, [handRaised]);
+
+  const presenceNow = presenceTick >= 0 ? Date.now() : Date.now();
+  const activeParticipants = participants.filter(
+    (p) =>
+      !p.removed &&
+      (p.userId === userId || !isAuthenticated || isParticipantActive(p, presenceNow)),
+  );
+
+  const handleLeaveClassBack = () => {
+    if (isAuthenticated && !removedByTutorRef.current) {
+      if (sfuAvailable) {
+        leaveSfuRoomBeacon(roomId);
+      }
+      void removeClassroomParticipant(roomId, userId);
+    }
+    onBack();
+  };
+
+  const handleLeaveAndSignOut = async () => {
+    if (!onSignOut) return;
+    if (isAuthenticated) {
+      await Promise.allSettled([
+        sfuAvailable ? leaveSfuRoom(roomId) : Promise.resolve(),
+        !removedByTutorRef.current ? removeClassroomParticipant(roomId, userId) : Promise.resolve(),
+      ]);
+    }
+    onSignOut();
+  };
+
   const isStaffRoleLabel = (role: string) => {
     const lower = (role || '').toLowerCase();
     return (
@@ -1095,7 +1188,7 @@ export function LiveClassroomView({
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"
-            onClick={onBack}
+            onClick={handleLeaveClassBack}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#13201B] bg-[#F9F9F7] border border-[#CBD0C8] rounded-md hover:bg-[#E8F0ED] hover:border-[#0F4C3A] hover:text-[#0F4C3A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
@@ -1181,7 +1274,7 @@ export function LiveClassroomView({
           {isAuthenticated && onSignOut && (
             <button
               type="button"
-              onClick={onSignOut}
+              onClick={() => void handleLeaveAndSignOut()}
               aria-label="Log out"
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B42318] border border-[#B42318]/25 bg-[#FEF3F2] rounded-md hover:bg-[#FEE4E2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
@@ -1817,12 +1910,29 @@ export function LiveClassroomView({
                   onStartLiveClass={onStartLiveClass}
                   onEndLiveClass={onEndLiveClass}
                   onSignIn={onSignIn}
+                  onLeavePresence={() => {
+                    if (isAuthenticated && !removedByTutorRef.current) {
+                      void removeClassroomParticipant(roomId, userId);
+                    }
+                  }}
+                  onRejoinPresence={() => {
+                    if (isAuthenticated && !removedByTutorRef.current) {
+                      void upsertClassroomParticipant(roomId, {
+                        uid: userId,
+                        name: userName,
+                        role: userRole,
+                        color: myColor,
+                        handRaised: handRaisedRef.current,
+                        ...(isStaff ? {canSpeak: true} : {}),
+                      }).catch(() => {});
+                    }
+                  }}
                   handRaised={handRaised}
                   onToggleHand={handleToggleHand}
                   canSpeakByTutor={canSpeakByTutor}
                   forceMutedByTutor={forceMutedByTutor}
                   removedByTutor={removedByTutor}
-                  moderationParticipants={participants}
+                  moderationParticipants={activeParticipants}
                   onAllowSpeak={handleAllowSpeak}
                   onAllowCamera={handleAllowCamera}
                   onMuteParticipant={handleMuteParticipant}
@@ -1916,7 +2026,7 @@ export function LiveClassroomView({
               }`}
             >
               <Users className="w-3.5 h-3.5 shrink-0" />
-              <span>({participants.filter((p) => !p.removed).length})</span>
+              <span>({activeParticipants.length})</span>
             </button>
             <button
               type="button"
@@ -2082,12 +2192,10 @@ export function LiveClassroomView({
                   {moderationError}
                 </div>
               )}
-              {participants.filter((p) => !p.removed).length === 0 ? (
+              {activeParticipants.length === 0 ? (
                 <p className="text-sm text-[#52605A] py-4">Connecting to live room roster...</p>
               ) : (
-                participants
-                  .filter((p) => !p.removed)
-                  .map((p) => {
+                activeParticipants.map((p) => {
                     const isSelf = p.userId === userId;
                     const peerIsStaff = isStaffRoleLabel(p.role);
                     const canModeratePeer = isStaff && isAuthenticated && !isSelf && !peerIsStaff;

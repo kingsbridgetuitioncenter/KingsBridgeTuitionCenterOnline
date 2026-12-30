@@ -585,6 +585,43 @@ export async function updateStudentPaidSubjects(
   }
 }
 
+export async function updateStudentProfile(
+  studentId: string,
+  updates: {
+    fullName: string;
+    gradeLevel: string;
+    parentName: string;
+    parentEmail: string;
+    primaryCourse: string;
+    monthlyFeeDue: number;
+    feeStatus: FeeStatus;
+    status: StudentStatus;
+    notes: string;
+  },
+): Promise<void> {
+  try {
+    const cleanName = updates.fullName.trim().slice(0, 100);
+    const cleanGrade = (updates.gradeLevel.trim() || 'Grade 12').slice(0, 40);
+    const cleanParentName = (updates.parentName.trim() || cleanName).slice(0, 100);
+    const cleanParentEmail = updates.parentEmail.trim().toLowerCase().slice(0, 160);
+    const cleanCourse = (updates.primaryCourse.trim() || 'General Tuition').slice(0, 120);
+    await updateDoc(doc(db, 'students', studentId), {
+      fullName: cleanName.length >= 2 ? cleanName : 'Learner',
+      gradeLevel: cleanGrade,
+      parentName: cleanParentName.length >= 2 ? cleanParentName : cleanName,
+      parentEmail: cleanParentEmail,
+      primaryCourse: cleanCourse.length >= 2 ? cleanCourse : 'General Tuition',
+      monthlyFeeDue: Math.max(0, Math.min(50000, Number(updates.monthlyFeeDue) || 0)),
+      feeStatus: updates.feeStatus,
+      status: updates.status,
+      notes: updates.notes.trim().slice(0, 500),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `students/${studentId}`);
+  }
+}
+
 export async function deleteStudentRecord(
   studentId: string,
   linkedUserUid?: string,

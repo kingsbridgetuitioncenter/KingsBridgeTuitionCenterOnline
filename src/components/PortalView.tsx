@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   Copy,
   CreditCard,
+  Download,
   FileText,
   Globe,
   GraduationCap,
@@ -18,6 +19,7 @@ import {
   Lock,
   LogOut,
   MessageSquare,
+  Pencil,
   Plus,
   Printer,
   RefreshCw,
@@ -27,6 +29,7 @@ import {
   UserPlus,
   Users,
   Video,
+  X,
 } from 'lucide-react';
 import {
   ADMIN_POSITION_PRESETS,
@@ -78,12 +81,21 @@ import {
   updateStudentBilling,
   updateStudentFeeStatus,
   updateStudentPaidSubjects,
+  updateStudentProfile,
   updateStudentStatus,
   updateTutorPositionAndRoles,
   updateTutorSubjects,
   upsertPublicTutor,
   verifyMobileMoneyPayment,
 } from '../lib/firestoreService';
+import {
+  downloadAttendancePdf,
+  downloadGradesPdf,
+  downloadInvoicesPdf,
+  downloadReceiptsPdf,
+  downloadStudentsPdf,
+  downloadTimetablePdf,
+} from '../lib/pdfExport';
 import type {QuizSet} from '../lib/eczQuizzes';
 import {QuizzesView} from './QuizzesView';
 import {FeeReceiptModal, ReportCardModal} from './ReportCardModal';
@@ -112,6 +124,7 @@ import type {
   SessionStatus,
   StaffPermissionId,
   Student,
+  StudentStatus,
   SubjectCategory,
   TutorInvite,
   UserProfile,
@@ -262,13 +275,24 @@ export function PortalView({
     password: string;
   } | null>(null);
 
-  // Inline billing date & paid subjects editors
+  // Inline student profile, billing date & paid subjects editors
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [editStuName, setEditStuName] = useState('');
+  const [editStuGrade, setEditStuGrade] = useState('Grade 12');
+  const [editStuParentName, setEditStuParentName] = useState('');
+  const [editStuParentEmail, setEditStuParentEmail] = useState('');
+  const [editStuCourse, setEditStuCourse] = useState('');
+  const [editStuFee, setEditStuFee] = useState('100');
+  const [editStuFeeStatus, setEditStuFeeStatus] = useState<FeeStatus>('Pending');
+  const [editStuStatus, setEditStuStatus] = useState<StudentStatus>('Active');
+  const [editStuNotes, setEditStuNotes] = useState('');
   const [editingDatesId, setEditingDatesId] = useState<string | null>(null);
   const [editPayDate, setEditPayDate] = useState('');
   const [editExpDate, setEditExpDate] = useState('');
   const [editingSubjectsId, setEditingSubjectsId] = useState<string | null>(null);
   const [editSubjects, setEditSubjects] = useState<string[]>([]);
   const [editSyncFee, setEditSyncFee] = useState(true);
+  const [showTimetableModal, setShowTimetableModal] = useState(false);
 
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showCourseForm, setShowCourseForm] = useState(false);
@@ -828,6 +852,57 @@ export function PortalView({
       );
     } catch {
       notify('Could not update learner status.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleOpenEditStudent = (student: Student) => {
+    if (editingStudentId === student.id) {
+      setEditingStudentId(null);
+      return;
+    }
+    setEditingSubjectsId(null);
+    setEditingDatesId(null);
+    setEditingStudentId(student.id);
+    setEditStuName(student.fullName);
+    setEditStuGrade(student.gradeLevel || 'Grade 12');
+    setEditStuParentName(student.parentName || '');
+    setEditStuParentEmail(student.parentEmail || '');
+    setEditStuCourse(student.primaryCourse || '');
+    setEditStuFee(String(student.monthlyFeeDue ?? 0));
+    setEditStuFeeStatus(student.feeStatus);
+    setEditStuStatus(student.status);
+    setEditStuNotes(student.notes || '');
+  };
+
+  const handleSaveStudentProfile = async (studentId: string) => {
+    if (!editStuName.trim()) {
+      notify('Learner name cannot be empty.');
+      return;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(editStuParentEmail.trim())) {
+      notify('Please enter a valid guardian/learner email address.');
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await updateStudentProfile(studentId, {
+        fullName: editStuName,
+        gradeLevel: editStuGrade,
+        parentName: editStuParentName,
+        parentEmail: editStuParentEmail,
+        primaryCourse: editStuCourse,
+        monthlyFeeDue: Number(editStuFee) || 0,
+        feeStatus: editStuFeeStatus,
+        status: editStuStatus,
+        notes: editStuNotes,
+      });
+      setEditingStudentId(null);
+      await onRefresh();
+      notify(`${editStuName.trim()} details updated.`);
+    } catch {
+      notify('Could not update learner details. Please check fields and try again.');
     } finally {
       setActionBusy(false);
     }
@@ -2544,20 +2619,32 @@ export function PortalView({
                     className="w-full pl-9 pr-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:border-[#0F4C3A]"
                   />
                 </div>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowStudentForm((v) => !v);
-                      setStuError('');
-                      setStuSuccess('');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Enroll Learner
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {filteredStudents.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => downloadStudentsPdf(filteredStudents)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] whitespace-nowrap cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-[#0F4C3A]" />
+                      Download PDF
+                    </button>
+                  )}
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStudentForm((v) => !v);
+                        setStuError('');
+                        setStuSuccess('');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Enroll Learner
+                    </button>
+                  )}
+                </div>
               </div>
 
               {stuSuccess && (
@@ -2812,6 +2899,7 @@ export function PortalView({
                     ) : (
                       filteredStudents.map((s) => {
                         const info = getExpiryInfo(s);
+                        const isEditingProfile = editingStudentId === s.id;
                         const isEditingDates = editingDatesId === s.id;
                         const isEditingSubjects = editingSubjectsId === s.id;
                         const paidList = getStudentPaidSubjects(s);
@@ -2903,10 +2991,23 @@ export function PortalView({
                                       </button>
                                       <button
                                         type="button"
+                                        onClick={() => handleOpenEditStudent(s)}
+                                        className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded cursor-pointer whitespace-nowrap ${
+                                          isEditingProfile
+                                            ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
+                                            : 'border-[#E2E5DE] text-[#13201B] hover:bg-[#F1F2EE]'
+                                        }`}
+                                      >
+                                        <Pencil className="w-3 h-3" />
+                                        Edit
+                                      </button>
+                                      <button
+                                        type="button"
                                         onClick={() => {
                                           if (isEditingSubjects) {
                                             setEditingSubjectsId(null);
                                           } else {
+                                            setEditingStudentId(null);
                                             setEditingDatesId(null);
                                             setEditingSubjectsId(s.id);
                                             setEditSubjects(getStudentPaidSubjects(s));
@@ -2923,6 +3024,7 @@ export function PortalView({
                                           if (isEditingDates) {
                                             setEditingDatesId(null);
                                           } else {
+                                            setEditingStudentId(null);
                                             setEditingSubjectsId(null);
                                             setEditingDatesId(s.id);
                                             setEditPayDate(s.paymentDate || todayIso());
@@ -2994,6 +3096,128 @@ export function PortalView({
                                 </div>
                               </td>
                             </tr>
+                            {isEditingProfile && isAdmin && (
+                              <tr className="bg-[#F9F9F7]">
+                                <td colSpan={7} className="px-4 py-4">
+                                  <div className="space-y-3">
+                                    <p className="text-xs font-semibold text-[#13201B]">
+                                      Edit Learner Details — {s.fullName}
+                                    </p>
+                                    <div className="grid sm:grid-cols-3 gap-3">
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Learner Full Name</span>
+                                        <input
+                                          value={editStuName}
+                                          onChange={(e) => setEditStuName(e.target.value)}
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        />
+                                      </label>
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Grade / Level</span>
+                                        <select
+                                          value={editStuGrade}
+                                          onChange={(e) => setEditStuGrade(e.target.value)}
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        >
+                                          {!LEARNER_LEVELS.includes(editStuGrade as (typeof LEARNER_LEVELS)[number]) && (
+                                            <option value={editStuGrade}>{editStuGrade}</option>
+                                          )}
+                                          {LEARNER_LEVELS.map((lvl) => (
+                                            <option key={lvl} value={lvl}>{lvl}</option>
+                                          ))}
+                                        </select>
+                                      </label>
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Primary Course</span>
+                                        <input
+                                          value={editStuCourse}
+                                          onChange={(e) => setEditStuCourse(e.target.value)}
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        />
+                                      </label>
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Parent / Guardian Name</span>
+                                        <input
+                                          value={editStuParentName}
+                                          onChange={(e) => setEditStuParentName(e.target.value)}
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        />
+                                      </label>
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Parent / Learner Email</span>
+                                        <input
+                                          type="email"
+                                          value={editStuParentEmail}
+                                          onChange={(e) => setEditStuParentEmail(e.target.value)}
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        />
+                                      </label>
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Monthly Fee (K / ZMW)</span>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={editStuFee}
+                                          onChange={(e) => setEditStuFee(e.target.value)}
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        />
+                                      </label>
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Fee Status</span>
+                                        <select
+                                          value={editStuFeeStatus}
+                                          onChange={(e) => setEditStuFeeStatus(e.target.value as FeeStatus)}
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        >
+                                          <option value="Paid">Paid</option>
+                                          <option value="Pending">Pending</option>
+                                          <option value="Overdue">Overdue</option>
+                                        </select>
+                                      </label>
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Account Status</span>
+                                        <select
+                                          value={editStuStatus}
+                                          onChange={(e) => setEditStuStatus(e.target.value as StudentStatus)}
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        >
+                                          <option value="Active">Active</option>
+                                          <option value="Trial">Trial</option>
+                                          <option value="Paused">Paused</option>
+                                          <option value="Disabled">Disabled</option>
+                                        </select>
+                                      </label>
+                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                        <span className="block font-medium">Notes / Remarks</span>
+                                        <input
+                                          value={editStuNotes}
+                                          onChange={(e) => setEditStuNotes(e.target.value)}
+                                          placeholder="Optional learner notes"
+                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        />
+                                      </label>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        disabled={actionBusy}
+                                        onClick={() => void handleSaveStudentProfile(s.id)}
+                                        className="px-3.5 py-1.5 text-xs font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
+                                      >
+                                        {actionBusy ? 'Saving...' : 'Save Changes'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingStudentId(null)}
+                                        className="px-2 py-1.5 text-xs text-[#52605A] cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
                             {isEditingSubjects && isAdmin && (
                               <tr className="bg-[#F9F9F7]">
                                 <td colSpan={7} className="px-4 py-3 space-y-3">
@@ -3112,18 +3336,36 @@ export function PortalView({
           {activeTab === 'schedule' && (
             <div className="space-y-8">
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="font-serif text-xl font-semibold text-[#13201B]">Class Sessions</h2>
-                  {isStaff && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowSessionForm((v) => !v)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer"
+                      onClick={() => setShowTimetableModal(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#0F4C3A]/35 text-[#0F4C3A] bg-[#E8F0ED] rounded-md hover:bg-[#DCE8E3] cursor-pointer whitespace-nowrap"
                     >
-                      <Plus className="w-4 h-4" />
-                      Schedule Class
+                      <Calendar className="w-4 h-4" />
+                      Timetable
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => downloadTimetablePdf(visibleSessions, visibleCourses)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer whitespace-nowrap"
+                    >
+                      <Download className="w-4 h-4 text-[#0F4C3A]" />
+                      Download PDF
+                    </button>
+                    {isStaff && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSessionForm((v) => !v)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Schedule Class
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {showSessionForm && isStaff && (
@@ -3381,6 +3623,17 @@ export function PortalView({
               )}
 
               <div className="bg-white border border-[#E2E5DE] rounded-lg overflow-x-auto">
+                <div className="px-5 py-3.5 border-b border-[#E2E5DE] flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-serif text-base font-semibold text-[#13201B]">Attendance Register</h3>
+                  <button
+                    type="button"
+                    onClick={() => downloadAttendancePdf(visibleAttendance)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                    Download PDF
+                  </button>
+                </div>
                 <table className="w-full text-sm text-left">
                   <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
                     <tr>
@@ -3432,16 +3685,26 @@ export function PortalView({
                     </button>
                   ))}
                 </div>
-                {isStaff && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowGradeForm((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer"
+                    onClick={() => downloadGradesPdf(visibleAssessments)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
                   >
-                    <Plus className="w-4 h-4" />
-                    Record Assessment
+                    <Download className="w-4 h-4 text-[#0F4C3A]" />
+                    Download PDF
                   </button>
-                )}
+                  {isStaff && (
+                    <button
+                      type="button"
+                      onClick={() => setShowGradeForm((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Record Assessment
+                    </button>
+                  )}
+                </div>
               </div>
 
               {showGradeForm && isStaff && (
@@ -3606,6 +3869,17 @@ export function PortalView({
 
               {/* Invoices Table */}
               <div className="bg-white border border-[#E2E5DE] rounded-lg overflow-x-auto">
+                <div className="px-5 py-3.5 border-b border-[#E2E5DE] flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-serif text-base font-semibold text-[#13201B]">Tuition Invoices</h3>
+                  <button
+                    type="button"
+                    onClick={() => downloadInvoicesPdf(invoices)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                    Download PDF
+                  </button>
+                </div>
                 <table className="w-full text-sm text-left">
                   <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
                     <tr>
@@ -3670,8 +3944,16 @@ export function PortalView({
 
               {/* Submitted Mobile Money Receipts */}
               <div className="bg-white border border-[#E2E5DE] rounded-lg overflow-x-auto">
-                <div className="px-5 py-4 border-b border-[#E2E5DE]">
+                <div className="px-5 py-4 border-b border-[#E2E5DE] flex flex-wrap items-center justify-between gap-3">
                   <h3 className="font-serif text-base font-semibold text-[#13201B]">Mobile Money Payment Receipts</h3>
+                  <button
+                    type="button"
+                    onClick={() => downloadReceiptsPdf(payments)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                    Download PDF
+                  </button>
                 </div>
                 <table className="w-full text-sm text-left">
                   <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
@@ -5076,6 +5358,91 @@ export function PortalView({
 
       {activeReceipt && (
         <FeeReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} />
+      )}
+
+      {showTimetableModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="timetable-modal-title"
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 overflow-y-auto"
+        >
+          <div className="bg-white border border-[#E2E5DE] rounded-xl max-w-4xl w-full p-6 space-y-5 shadow-xl my-8">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E5DE] pb-4">
+              <div>
+                <h2 id="timetable-modal-title" className="font-serif text-xl font-semibold text-[#13201B]">
+                  Weekly Class Timetable (CAT)
+                </h2>
+                <p className="text-xs text-[#52605A] mt-0.5">
+                  Grade 12 and GCE candidates attend combined subject classes together.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => downloadTimetablePdf(visibleSessions, visibleCourses)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  Download PDF
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close timetable"
+                  onClick={() => setShowTimetableModal(false)}
+                  className="p-1.5 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {visibleSessions.length === 0 ? (
+              <p className="text-sm text-[#52605A] py-8 text-center">
+                No classes scheduled yet. Schedule a class to populate the timetable.
+              </p>
+            ) : (
+              <div className="overflow-x-auto border border-[#E2E5DE] rounded-lg">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
+                    <tr>
+                      <th className="px-4 py-2.5">Day / Date</th>
+                      <th className="px-4 py-2.5">Time (CAT)</th>
+                      <th className="px-4 py-2.5">Subject</th>
+                      <th className="px-4 py-2.5">Class Title</th>
+                      <th className="px-4 py-2.5">Tutor</th>
+                      <th className="px-4 py-2.5">Format</th>
+                      <th className="px-4 py-2.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E5DE]">
+                    {[...visibleSessions]
+                      .sort((a, b) => {
+                        const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+                        const ai = days.findIndex((d) => a.dateLabel.toLowerCase().includes(d));
+                        const bi = days.findIndex((d) => b.dateLabel.toLowerCase().includes(d));
+                        if (ai !== bi) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+                        return a.startTime.localeCompare(b.startTime);
+                      })
+                      .map((sess) => (
+                        <tr key={sess.id} className="hover:bg-[#F9F9F7]">
+                          <td className="px-4 py-2.5 font-medium text-[#13201B] whitespace-nowrap">{sess.dateLabel}</td>
+                          <td className="px-4 py-2.5 font-mono text-xs text-[#0F4C3A] whitespace-nowrap">
+                            {sess.startTime}–{sess.endTime}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-[#52605A] whitespace-nowrap">{sess.subject}</td>
+                          <td className="px-4 py-2.5 font-medium text-[#13201B]">{sess.courseTitle}</td>
+                          <td className="px-4 py-2.5 text-xs text-[#52605A]">{sess.tutorName}</td>
+                          <td className="px-4 py-2.5 text-xs text-[#52605A] whitespace-nowrap">{sess.mode}</td>
+                          <td className="px-4 py-2.5 text-xs font-semibold text-[#0F4C3A] whitespace-nowrap">{sess.status}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {showPasswordModal && (

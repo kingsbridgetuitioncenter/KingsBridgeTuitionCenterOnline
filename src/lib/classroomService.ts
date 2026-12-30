@@ -466,6 +466,28 @@ export async function upsertClassroomParticipant(
   }
 }
 
+export const PARTICIPANT_STALE_MS = 150_000;
+
+export function isParticipantActive(
+  participant: {removed?: boolean; joinedAt: number},
+  now: number = Date.now(),
+): boolean {
+  if (participant.removed) return false;
+  if (!participant.joinedAt) return true;
+  return now - participant.joinedAt <= PARTICIPANT_STALE_MS;
+}
+
+export async function touchClassroomParticipant(rawRoomId: string, uid: string): Promise<void> {
+  const roomId = sanitizeClassroomId(rawRoomId);
+  try {
+    await updateDoc(doc(db, 'classRooms', roomId, 'participants', uid), {
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal: participant doc may already be removed or user may be offline
+  }
+}
+
 export async function setClassroomTyping(
   rawRoomId: string,
   uid: string,

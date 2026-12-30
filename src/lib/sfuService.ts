@@ -138,9 +138,14 @@ export class SfuSessionQueue {
   }
 }
 
+let cachedIdToken = '';
+let cachedIdTokenUid = '';
+
 async function getFirebaseIdToken(forceRefresh = false): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
+    cachedIdToken = '';
+    cachedIdTokenUid = '';
     throw new SfuApiError(
       'Please sign in through the portal before joining the live classroom.',
       401,
@@ -148,7 +153,10 @@ async function getFirebaseIdToken(forceRefresh = false): Promise<string> {
       'auth',
     );
   }
-  return currentUser.getIdToken(forceRefresh);
+  const token = await currentUser.getIdToken(forceRefresh);
+  cachedIdToken = token;
+  cachedIdTokenUid = currentUser.uid;
+  return token;
 }
 
 function parseTrackMutationResponse(
@@ -366,6 +374,33 @@ export async function leaveSfuRoom(rawRoomId: string): Promise<void> {
   }).catch(() => {
     // Non-fatal cleanup when closing tab
   });
+}
+
+/**
+ * Fires a synchronous keepalive POST /leave using the cached ID token so
+ * browsers actually send the leave request during pagehide / beforeunload.
+ */
+export function leaveSfuRoomBeacon(rawRoomId: string): void {
+  const baseUrl = getSfuWorkerUrl();
+  const currentUid = auth.currentUser?.uid || '';
+  if (!baseUrl || !cachedIdToken || (currentUid && cachedIdTokenUid !== currentUid)) {
+    return;
+  }
+  try {
+    void fetch(`${baseUrl}${roomApiPath(rawRoomId, '/leave')}`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${cachedIdToken}`,
+      },
+      body: '{}',
+      keepalive: true,
+      cache: 'no-store',
+    }).catch(() => {});
+  } catch {
+    // Non-fatal unload cleanup
+  }
 }
 
 export async function fetchSfuParticipants(rawRoomId: string): Promise<SfuParticipant[]> {

@@ -1,6 +1,7 @@
 import React from 'react';
-import {Printer, X} from 'lucide-react';
+import {Download, Printer, X} from 'lucide-react';
 import {ASSETS, CENTER_CONTACT, formatCurrency} from '../lib/catalog';
+import {downloadFeeReceiptPdf, downloadReportCardPdf} from '../lib/pdfExport';
 import type {Assessment, AttendanceRecord, PaymentReceipt, Student} from '../types';
 
 interface ReportCardModalProps {
@@ -27,14 +28,22 @@ export function ReportCardModal({student, assessments, attendance, onClose}: Rep
       <div className="bg-white border border-[#E2E5DE] rounded-lg max-w-3xl w-full p-8 space-y-6 shadow-xl print-sheet">
         <div className="flex items-center justify-between gap-4 no-print border-b border-[#E2E5DE] pb-4">
           <h2 className="font-serif text-lg font-semibold text-[#13201B]">Printable Term Report Card</h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadReportCardPdf(student, assessments, attendance)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              Download PDF
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              Print / Save PDF
+              Print
             </button>
             <button
               type="button"
@@ -155,14 +164,22 @@ export function FeeReceiptModal({receipt, onClose}: FeeReceiptModalProps) {
       <div className="bg-white border border-[#E2E5DE] rounded-lg max-w-lg w-full p-8 space-y-6 shadow-xl print-sheet">
         <div className="flex items-center justify-between gap-4 no-print border-b border-[#E2E5DE] pb-3">
           <h2 className="font-serif text-lg font-semibold text-[#13201B]">Official Fee Receipt</h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadFeeReceiptPdf(receipt)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download PDF
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              Print Receipt
+              Print
             </button>
             <button
               type="button"

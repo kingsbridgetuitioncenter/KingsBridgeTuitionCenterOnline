@@ -39,7 +39,7 @@ import {
   type RecordingResult,
   type RecordingSourcesSnapshot,
 } from '../lib/classroomRecorder';
-import type {ClassroomRecordingState} from '../lib/classroomService';
+import {PARTICIPANT_STALE_MS, type ClassroomRecordingState} from '../lib/classroomService';
 import type {VideoCallState} from './BuiltInVideoPanel';
 import {
   SfuApiError,
@@ -51,6 +51,7 @@ import {
   getSfuWorkerUrl,
   joinSfuRoom,
   leaveSfuRoom,
+  leaveSfuRoomBeacon,
   makeTrackName,
   publishSfuTracks,
   registerSfuRoom,
@@ -70,6 +71,8 @@ interface ClassroomModerationParticipant {
   handRaised: boolean;
   canSpeak?: boolean;
   forceMuted?: boolean;
+  removed?: boolean;
+  joinedAt?: number;
 }
 
 export interface SfuVideoPanelProps {
@@ -86,6 +89,8 @@ export interface SfuVideoPanelProps {
   onStartLiveClass?: () => Promise<void> | void;
   onEndLiveClass?: () => Promise<void> | void;
   onSignIn?: () => void;
+  onLeavePresence?: () => void;
+  onRejoinPresence?: () => void;
   handRaised?: boolean;
   onToggleHand?: () => void;
   canSpeakByTutor?: boolean;
@@ -363,6 +368,8 @@ export function SfuVideoPanel({
   onStartLiveClass,
   onEndLiveClass,
   onSignIn,
+  onLeavePresence,
+  onRejoinPresence,
   handRaised = false,
   onToggleHand,
   canSpeakByTutor = false,
@@ -446,6 +453,8 @@ export function SfuVideoPanel({
   const backendMissingRef = useRef(false);
   const onStartLiveClassRef = useRef(onStartLiveClass);
   const onEndLiveClassRef = useRef(onEndLiveClass);
+  const onLeavePresenceRef = useRef(onLeavePresence);
+  const onRejoinPresenceRef = useRef(onRejoinPresence);
   const onSetRecordingStateRef = useRef(onSetRecordingState);
   const onLocalRecordingChangeRef = useRef(onLocalRecordingChange);
   const recordingStateRef = useRef(recordingState);
@@ -458,6 +467,7 @@ export function SfuVideoPanel({
   const desiredMicMutedRef = useRef(true);
   const micBusyRef = useRef(false);
   const effectiveCanSpeakRef = useRef(isStaff);
+  const effectiveRemovedRef = useRef(false);
   const subjectRef = useRef(subject);
   const courseTitleRef = useRef(courseTitle);
   const userNameRef = useRef(userName);
@@ -492,6 +502,8 @@ export function SfuVideoPanel({
   useEffect(() => {
     onStartLiveClassRef.current = onStartLiveClass;
     onEndLiveClassRef.current = onEndLiveClass;
+    onLeavePresenceRef.current = onLeavePresence;
+    onRejoinPresenceRef.current = onRejoinPresence;
     onSetRecordingStateRef.current = onSetRecordingState;
     onLocalRecordingChangeRef.current = onLocalRecordingChange;
     recordingStateRef.current = recordingState;
@@ -503,7 +515,9 @@ export function SfuVideoPanel({
     courseTitle,
     getBoardSnapshot,
     onEndLiveClass,
+    onLeavePresence,
     onLocalRecordingChange,
+    onRejoinPresence,
     onSetRecordingState,
     onStartLiveClass,
     recordingState,
@@ -518,6 +532,10 @@ export function SfuVideoPanel({
   useEffect(() => {
     effectiveCanSpeakRef.current = effectiveCanSpeak;
   }, [effectiveCanSpeak]);
+
+  useEffect(() => {
+    effectiveRemovedRef.current = effectiveRemoved;
+  }, [effectiveRemoved]);
 
   const syncRemoteTiles = useCallback(() => {
     const byTile = new Map<string, SfuRemoteTile>();
@@ -986,6 +1004,9 @@ export function SfuVideoPanel({
           }).catch(() => {});
         }
         await leaveSfuRoom(roomId);
+        if (!effectiveRemovedRef.current) {
+          onLeavePresenceRef.current?.();
+        }
       }
 
       if (markEnded) {
@@ -1370,6 +1391,14 @@ export function SfuVideoPanel({
           for (const entry of removedEntries) {
             subscribedRef.current.delete(entry.key);
             if (entry.mid) midToSubRef.current.delete(entry.mid);
+          }
+          const activeTileKeys = new Set<string>();
+          subscribedRef.current.forEach((m) => activeTileKeys.add(m.tileKey));
+          for (const entry of removedEntries) {
+            if (!activeTileKeys.has(entry.tileKey)) {
+              remoteStreamsRef.current.delete(entry.tileKey);
+              continue;
+            }
             const stream = remoteStreamsRef.current.get(entry.tileKey);
             if (stream) {
               stream.getTracks().forEach((tr) => {
@@ -1597,6 +1626,9 @@ export function SfuVideoPanel({
     setInCall(true);
     setBackendMissing(false);
     backendMissingRef.current = false;
+    if (!effectiveRemovedRef.current) {
+      onRejoinPresenceRef.current?.();
+    }
     return sessionRes.sessionId;
   }, [courseTitle, isStaff, roomId, setupPeerConnection, subject, workerUrl]);
 
@@ -1970,12 +2002,12 @@ export function SfuVideoPanel({
         event.returnValue = '';
       }
       if (inCallRef.current && isAuthenticated) {
-        void leaveSfuRoom(roomId);
+        leaveSfuRoomBeacon(roomId);
       }
     };
     const handlePageHide = () => {
       if (inCallRef.current && isAuthenticated) {
-        void leaveSfuRoom(roomId);
+        leaveSfuRoomBeacon(roomId);
       }
     };
     window.addEventListener('pagehide', handlePageHide);
@@ -2077,6 +2109,7 @@ export function SfuVideoPanel({
     setBusyModerationUid(targetUid);
     setErrorMsg('');
     try {
+      setSfuParticipants((prev) => prev.filter((p) => p.uid !== targetUid));
       await Promise.resolve(onRemoveParticipant?.(targetUid));
       await Promise.allSettled([pollParticipantsNow(), pollTracksNow()]);
     } catch (err) {
@@ -2087,6 +2120,23 @@ export function SfuVideoPanel({
   };
 
   const mergedParticipants = React.useMemo(() => {
+    const now = Date.now();
+    const sfuByUid = new Map<string, SfuParticipant>();
+    sfuParticipants.forEach((p) => {
+      if (!p.uid || p.uid === userId) return;
+      sfuByUid.set(p.uid, p);
+    });
+
+    const isSfuFresh = (p: SfuParticipant): boolean => {
+      if (p.removed) return false;
+      const connected = Boolean(p.connected || p.hasActiveSession);
+      if (!connected) return false;
+      if (typeof p.lastSeenAt === 'number' && p.lastSeenAt > 0) {
+        return now - p.lastSeenAt <= PARTICIPANT_STALE_MS;
+      }
+      return true;
+    };
+
     const byUid = new Map<
       string,
       {
@@ -2100,8 +2150,17 @@ export function SfuVideoPanel({
         connected: boolean;
       }
     >();
+
     moderationParticipants.forEach((p) => {
-      if (p.userId === userId) return;
+      if (p.userId === userId || p.removed) return;
+      if (typeof p.joinedAt === 'number' && p.joinedAt > 0 && now - p.joinedAt > PARTICIPANT_STALE_MS) {
+        return;
+      }
+      const sfu = sfuByUid.get(p.userId);
+      // If the SFU worker knows this user and says they left/disconnected or were removed, hide them.
+      if (sfu && !isSfuFresh(sfu)) {
+        return;
+      }
       byUid.set(p.userId, {
         uid: p.userId,
         name: p.name,
@@ -2110,11 +2169,12 @@ export function SfuVideoPanel({
         canSpeak: Boolean(p.canSpeak),
         canPublishCamera: false,
         forceMuted: Boolean(p.forceMuted),
-        connected: false,
+        connected: sfu ? isSfuFresh(sfu) : false,
       });
     });
+
     sfuParticipants.forEach((p) => {
-      if (p.uid === userId || p.removed) return;
+      if (p.uid === userId || !isSfuFresh(p)) return;
       const existing = byUid.get(p.uid);
       byUid.set(p.uid, {
         uid: p.uid,
@@ -2124,7 +2184,7 @@ export function SfuVideoPanel({
         canSpeak: Boolean(p.canSpeak),
         canPublishCamera: Boolean(p.canPublishCamera),
         forceMuted: Boolean(p.forceMuted),
-        connected: Boolean(p.connected || p.hasActiveSession),
+        connected: true,
       });
     });
     return Array.from(byUid.values());
