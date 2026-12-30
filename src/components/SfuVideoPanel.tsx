@@ -353,6 +353,7 @@ export function SfuVideoPanel({
   const [iceState, setIceState] = useState<string>('new');
   const [trackVersion, setTrackVersion] = useState(0);
   const [micMuted, setMicMuted] = useState(true);
+  const [micBusy, setMicBusy] = useState(false);
   const [camOff, setCamOff] = useState(true);
   const [speakerMuted, setSpeakerMuted] = useState(false);
   const [sharingScreen, setSharingScreen] = useState(false);
@@ -397,15 +398,22 @@ export function SfuVideoPanel({
   const onStartLiveClassRef = useRef(onStartLiveClass);
   const onEndLiveClassRef = useRef(onEndLiveClass);
   const lastJoinModeRef = useRef<'viewer' | 'presenter-av' | 'presenter-audio'>('viewer');
+  const desiredMicMutedRef = useRef(true);
+  const micBusyRef = useRef(false);
+  const effectiveCanSpeakRef = useRef(isStaff);
 
   useEffect(() => {
     onStartLiveClassRef.current = onStartLiveClass;
     onEndLiveClassRef.current = onEndLiveClass;
   }, [onStartLiveClass, onEndLiveClass]);
 
-  const effectiveCanSpeak = isStaff || (myCanSpeak && !myForceMuted);
+  const effectiveCanSpeak = isStaff || (myCanSpeak && !myForceMuted && !forceMutedByTutor);
   const effectiveCanCamera = isStaff || myCanPublishCamera;
   const effectiveRemoved = !isStaff && (myRemoved || removedByTutor);
+
+  useEffect(() => {
+    effectiveCanSpeakRef.current = effectiveCanSpeak;
+  }, [effectiveCanSpeak]);
 
   const syncRemoteTiles = useCallback(() => {
     const byTile = new Map<string, SfuRemoteTile>();
@@ -491,6 +499,11 @@ export function SfuVideoPanel({
       setSharingScreen(false);
       setHasPublishedMic(false);
       setHasPublishedCam(false);
+      setMicBusy(false);
+      micBusyRef.current = false;
+      if (notifyWorkerLeave) {
+        desiredMicMutedRef.current = true;
+      }
       setMicMuted(true);
       setCamOff(true);
       setConnState('closed');
@@ -500,6 +513,8 @@ export function SfuVideoPanel({
       const midsToClose = pubEntries.map((p) => p.mid).filter(Boolean);
       pubEntries.forEach((p) => {
         try {
+          p.track.onended = null;
+          p.track.enabled = false;
           p.track.stop();
         } catch {
           // ignore
@@ -520,6 +535,17 @@ export function SfuVideoPanel({
       const pc = pcRef.current;
       pcRef.current = null;
       if (pc) {
+        pc.getSenders().forEach((sender) => {
+          if (sender.track) {
+            try {
+              sender.track.onended = null;
+              sender.track.enabled = false;
+              sender.track.stop();
+            } catch {
+              // ignore
+            }
+          }
+        });
         pc.ontrack = null;
         pc.onconnectionstatechange = null;
         pc.oniceconnectionstatechange = null;
@@ -596,11 +622,19 @@ export function SfuVideoPanel({
       if (!existing) return;
       publishedRef.current.delete(purpose);
       try {
+        existing.track.onended = null;
+        existing.track.enabled = false;
         existing.track.stop();
       } catch {
         // ignore
       }
       if (purpose === 'mic') {
+        desiredMicMutedRef.current = true;
+        pcRef.current?.getSenders().forEach((sender) => {
+          if (sender.track && sender.track.kind === 'audio') {
+            sender.track.enabled = false;
+          }
+        });
         setHasPublishedMic(false);
         setMicMuted(true);
       } else if (purpose === 'camera') {
@@ -656,14 +690,85 @@ export function SfuVideoPanel({
         }> = [];
 
         for (const item of items) {
+          const previous = publishedRef.current.get(item.purpose);
+          if (previous) {
+            publishedRef.current.delete(item.purpose);
+            try {
+              previous.track.onended = null;
+              previous.track.enabled = false;
+              previous.track.stop();
+            } catch {
+              // ignore
+            }
+            if (previous.mid && !backendMissingRef.current) {
+              await closeSfuTracks(roomId, {
+                sessionId: activeSid,
+                mids: [previous.mid],
+                force: true,
+              }).catch(() => {});
+            }
+            try {
+              previous.transceiver.stop();
+            } catch {
+              // ignore
+            }
+            if (!inCallRef.current || pcRef.current !== pc || sessionIdRef.current !== activeSid) {
+              try {
+                item.track.onended = null;
+                item.track.enabled = false;
+                item.track.stop();
+              } catch {
+                // ignore
+              }
+              prepared.forEach((p) => {
+                try {
+                  p.track.onended = null;
+                  p.track.enabled = false;
+                  p.track.stop();
+                  p.transceiver.stop();
+                } catch {
+                  // ignore
+                }
+              });
+              return false;
+            }
+          }
+          if (item.purpose === 'mic') {
+            const shouldEnable = !desiredMicMutedRef.current && effectiveCanSpeakRef.current;
+            item.track.enabled = shouldEnable;
+          }
           const trackName = makeTrackName(item.purpose, userId);
           const transceiver = pc.addTransceiver(item.track, {direction: 'sendonly'});
           prepared.push({...item, trackName, transceiver});
         }
 
+        const isStillCurrent = () =>
+          inCallRef.current && pcRef.current === pc && sessionIdRef.current === activeSid;
+
+        const disposePrepared = () => {
+          prepared.forEach((p) => {
+            try {
+              p.track.onended = null;
+              p.track.enabled = false;
+              p.track.stop();
+              p.transceiver.stop();
+            } catch {
+              // ignore
+            }
+          });
+        };
+
         const offer = await pc.createOffer();
+        if (!isStillCurrent()) {
+          disposePrepared();
+          return false;
+        }
         await pc.setLocalDescription(offer);
         await waitForLocalIceGathering(pc, 3500);
+        if (!isStillCurrent()) {
+          disposePrepared();
+          return false;
+        }
 
         const localSdp = pc.localDescription?.sdp || offer.sdp || '';
         const tracksPayload = prepared.map((p) => ({
@@ -674,14 +779,7 @@ export function SfuVideoPanel({
         }));
 
         if (tracksPayload.some((t) => !t.mid)) {
-          prepared.forEach((p) => {
-            try {
-              p.track.stop();
-              p.transceiver.stop();
-            } catch {
-              // ignore
-            }
-          });
+          disposePrepared();
           throw new Error('Browser did not assign media transceiver IDs for SFU publishing.');
         }
 
@@ -690,6 +788,11 @@ export function SfuVideoPanel({
           sessionDescription: {type: 'offer', sdp: localSdp},
           tracks: tracksPayload,
         });
+
+        if (!isStillCurrent()) {
+          disposePrepared();
+          return false;
+        }
 
         if (res.sessionDescription?.type === 'answer') {
           await pc.setRemoteDescription(res.sessionDescription);
@@ -700,6 +803,10 @@ export function SfuVideoPanel({
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
           await waitForLocalIceGathering(pc, 2500);
+          if (!isStillCurrent()) {
+            disposePrepared();
+            return false;
+          }
           await renegotiateSfuSession(roomId, {
             sessionId: activeSid,
             sessionDescription: {
@@ -707,6 +814,11 @@ export function SfuVideoPanel({
               sdp: pc.localDescription?.sdp || ans.sdp || '',
             },
           });
+        }
+
+        if (!isStillCurrent()) {
+          disposePrepared();
+          return false;
         }
 
         const succeededNames = new Set(
@@ -718,6 +830,8 @@ export function SfuVideoPanel({
           const failure = res.failedTracks.find((f) => f.trackName === p.trackName);
           if (failure || !succeededNames.has(p.trackName)) {
             try {
+              p.track.onended = null;
+              p.track.enabled = false;
               p.track.stop();
               p.transceiver.stop();
             } catch {
@@ -741,8 +855,24 @@ export function SfuVideoPanel({
             transceiver: p.transceiver,
           });
           if (p.purpose === 'mic') {
+            const shouldEnable =
+              !desiredMicMutedRef.current &&
+              effectiveCanSpeakRef.current &&
+              p.track.readyState === 'live';
+            p.track.enabled = shouldEnable;
+            if (p.transceiver.sender.track) {
+              p.transceiver.sender.track.enabled = shouldEnable;
+            }
+            p.track.onended = () => {
+              if (publishedRef.current.get('mic')?.track === p.track) {
+                publishedRef.current.delete('mic');
+                desiredMicMutedRef.current = true;
+                setHasPublishedMic(false);
+                setMicMuted(true);
+              }
+            };
             setHasPublishedMic(true);
-            setMicMuted(!p.track.enabled);
+            setMicMuted(!shouldEnable);
           } else if (p.purpose === 'camera') {
             setHasPublishedCam(true);
             setCamOff(!p.track.enabled);
@@ -1059,6 +1189,7 @@ export function SfuVideoPanel({
     }
     setJoining(true);
     try {
+      desiredMicMutedRef.current = true;
       await connectSfuCore();
       setWatchOnly(true);
       setMicMuted(true);
@@ -1075,9 +1206,15 @@ export function SfuVideoPanel({
   };
 
   // Tutor / Admin presenter start
-  const handleStartPresenter = async (voiceOnly: boolean) => {
+  const handleStartPresenter = async (
+    voiceOnly: boolean,
+    options?: {startMicMuted?: boolean},
+  ) => {
     if (!isStaff) return;
+    const startMicMuted = Boolean(options?.startMicMuted);
     lastJoinModeRef.current = voiceOnly ? 'presenter-audio' : 'presenter-av';
+    desiredMicMutedRef.current = startMicMuted;
+    setMicMuted(startMicMuted);
     setErrorMsg('');
     setPartialNotice('');
     setEndedNotice('');
@@ -1093,6 +1230,8 @@ export function SfuVideoPanel({
       return;
     }
     setJoining(true);
+    micBusyRef.current = true;
+    setMicBusy(true);
     let localStream: MediaStream | null = null;
     try {
       localStream = await acquireMedia({
@@ -1101,14 +1240,17 @@ export function SfuVideoPanel({
           ? false
           : {facingMode, width: {ideal: 640}, height: {ideal: 480}},
       });
+      const audioTrack = localStream.getAudioTracks()[0];
+      const videoTrack = localStream.getVideoTracks()[0];
+      if (audioTrack) {
+        audioTrack.enabled = !desiredMicMutedRef.current;
+      }
       await connectSfuCore();
       const tracksToPublish: Array<{
         purpose: SfuTrackPurpose;
         kind: SfuTrackKind;
         track: MediaStreamTrack;
       }> = [];
-      const audioTrack = localStream.getAudioTracks()[0];
-      const videoTrack = localStream.getVideoTracks()[0];
       if (audioTrack) tracksToPublish.push({purpose: 'mic', kind: 'audio', track: audioTrack});
       if (videoTrack) tracksToPublish.push({purpose: 'camera', kind: 'video', track: videoTrack});
 
@@ -1124,12 +1266,15 @@ export function SfuVideoPanel({
       handleApiError(err, 'Could not start SFU broadcast.');
       await closePeerAndTracks(false, false);
     } finally {
+      micBusyRef.current = false;
+      setMicBusy(false);
       setJoining(false);
     }
   };
 
   const handleRetrySfu = async () => {
     if (joining) return;
+    const preserveMicMuted = desiredMicMutedRef.current;
     setErrorMsg('');
     setPartialNotice('');
     setEndedNotice('');
@@ -1140,43 +1285,115 @@ export function SfuVideoPanel({
       await closePeerAndTracks(false, false);
     }
     if (isStaff && lastJoinModeRef.current === 'presenter-av') {
-      await handleStartPresenter(false);
+      await handleStartPresenter(false, {startMicMuted: preserveMicMuted});
       return;
     }
     if (isStaff && lastJoinModeRef.current === 'presenter-audio') {
-      await handleStartPresenter(true);
+      await handleStartPresenter(true, {startMicMuted: preserveMicMuted});
       return;
     }
     await handleJoinViewer();
   };
 
   const handleToggleMic = async () => {
-    if (!effectiveCanSpeak) {
+    if (micBusyRef.current || joining) return;
+    if (!effectiveCanSpeakRef.current) {
+      desiredMicMutedRef.current = true;
+      pcRef.current?.getSenders().forEach((sender) => {
+        if (sender.track && sender.track.kind === 'audio') {
+          sender.track.enabled = false;
+        }
+      });
+      setMicMuted(true);
       setErrorMsg('Raise your hand and wait for the tutor to grant microphone permission.');
       return;
     }
     setErrorMsg('');
     const existing = publishedRef.current.get('mic');
     if (existing && existing.track.readyState === 'live') {
-      const nextMuted = !micMuted;
-      existing.track.enabled = !nextMuted;
-      setMicMuted(nextMuted);
+      const nextMuted = !desiredMicMutedRef.current;
+      desiredMicMutedRef.current = nextMuted;
+      if (nextMuted) {
+        existing.track.enabled = false;
+        if (existing.transceiver.sender.track) {
+          existing.transceiver.sender.track.enabled = false;
+        }
+        pcRef.current?.getSenders().forEach((sender) => {
+          if (sender.track && sender.track.kind === 'audio') {
+            sender.track.enabled = false;
+          }
+        });
+        setMicMuted(true);
+      } else {
+        existing.track.enabled = true;
+        if (existing.transceiver.sender.track !== existing.track) {
+          await existing.transceiver.sender.replaceTrack(existing.track).catch(() => {});
+        }
+        if (existing.transceiver.sender.track) {
+          existing.transceiver.sender.track.enabled = true;
+        }
+        setMicMuted(false);
+      }
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
       setErrorMsg('Microphone is not supported in this browser.');
       return;
     }
+    micBusyRef.current = true;
+    setMicBusy(true);
+    desiredMicMutedRef.current = false;
+    let audioTrack: MediaStreamTrack | undefined;
     try {
       const stream = await acquireMedia({
         audio: {echoCancellation: true, noiseSuppression: true},
         video: false,
       });
-      const audioTrack = stream.getAudioTracks()[0];
-      if (!audioTrack) return;
-      await publishLocalTrackList([{purpose: 'mic', kind: 'audio', track: audioTrack}]);
+      audioTrack = stream.getAudioTracks()[0];
+      if (!audioTrack) {
+        desiredMicMutedRef.current = true;
+        setMicMuted(true);
+        return;
+      }
+      if (!effectiveCanSpeakRef.current || !inCallRef.current || desiredMicMutedRef.current) {
+        audioTrack.enabled = false;
+        audioTrack.stop();
+        desiredMicMutedRef.current = true;
+        setMicMuted(true);
+        if (!effectiveCanSpeakRef.current) {
+          setErrorMsg('Raise your hand and wait for the tutor to grant microphone permission.');
+        }
+        return;
+      }
+      const ok = await publishLocalTrackList([{purpose: 'mic', kind: 'audio', track: audioTrack}]);
+      if (!ok) {
+        if (publishedRef.current.get('mic')?.track !== audioTrack) {
+          try {
+            audioTrack.onended = null;
+            audioTrack.enabled = false;
+            audioTrack.stop();
+          } catch {
+            // ignore
+          }
+        }
+        desiredMicMutedRef.current = true;
+        setMicMuted(true);
+      }
     } catch (err) {
+      if (audioTrack) {
+        try {
+          audioTrack.enabled = false;
+          audioTrack.stop();
+        } catch {
+          // ignore
+        }
+      }
+      desiredMicMutedRef.current = true;
+      setMicMuted(true);
       handleApiError(err, 'Could not enable microphone.');
+    } finally {
+      micBusyRef.current = false;
+      setMicBusy(false);
     }
   };
 
@@ -1260,11 +1477,12 @@ export function SfuVideoPanel({
     if (!inCallRef.current) return;
     setErrorMsg('');
     setPartialNotice('');
-    const hadMic = hasPublishedMic && !micMuted && effectiveCanSpeak;
+    const preserveMicMuted = desiredMicMutedRef.current || !effectiveCanSpeakRef.current;
+    const hadMicTrack = hasPublishedMic;
     const hadCam = hasPublishedCam && !camOff && effectiveCanCamera;
     await closePeerAndTracks(false, false);
-    if (isStaff && (hadMic || hadCam)) {
-      await handleStartPresenter(!hadCam);
+    if (isStaff && (hadMicTrack || hadCam)) {
+      await handleStartPresenter(!hadCam, {startMicMuted: preserveMicMuted});
     } else {
       await handleJoinViewer();
     }
@@ -1279,9 +1497,19 @@ export function SfuVideoPanel({
       });
       return;
     }
-    if ((!myCanSpeak || myForceMuted || forceMutedByTutor) && publishedRef.current.has('mic')) {
-      void unpublishPurpose('mic');
-      setErrorMsg('Your microphone was muted by the tutor.');
+    if (!myCanSpeak || myForceMuted || forceMutedByTutor) {
+      desiredMicMutedRef.current = true;
+      pcRef.current?.getSenders().forEach((sender) => {
+        if (sender.track && sender.track.kind === 'audio') {
+          sender.track.enabled = false;
+        }
+      });
+      if (publishedRef.current.has('mic')) {
+        void unpublishPurpose('mic');
+        setErrorMsg('Your microphone was muted by the tutor.');
+      } else {
+        setMicMuted(true);
+      }
     }
     if (!myCanPublishCamera && publishedRef.current.has('camera')) {
       void unpublishPurpose('camera');
@@ -1763,7 +1991,7 @@ export function SfuVideoPanel({
                   {userName} · {sharingScreen ? 'Sharing Screen' : 'Presenter (SFU)'}
                 </span>
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-black/65 text-white/90">
-                  {micMuted ? (
+                  {micMuted || !hasPublishedMic ? (
                     <MicOff className="w-3 h-3 text-[#FDA29B]" />
                   ) : (
                     <Mic className="w-3 h-3 text-[#6CE9A6]" />
@@ -1842,8 +2070,9 @@ export function SfuVideoPanel({
             {effectiveCanSpeak && (
               <button
                 type="button"
+                disabled={micBusy || joining}
                 onClick={() => void handleToggleMic()}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 cursor-pointer ${
                   micMuted || !hasPublishedMic
                     ? 'bg-[#0F4C3A] text-white hover:bg-[#14634C]'
                     : 'bg-white/15 text-white hover:bg-white/25'
@@ -1854,7 +2083,11 @@ export function SfuVideoPanel({
                 ) : (
                   <Mic className="w-4 h-4" />
                 )}
-                {!hasPublishedMic ? 'Unmute Mic' : micMuted ? 'Unmute Mic' : 'Mute Mic'}
+                {micBusy
+                  ? 'Updating Mic...'
+                  : !hasPublishedMic || micMuted
+                    ? 'Unmute Mic'
+                    : 'Mute Mic'}
               </button>
             )}
 
