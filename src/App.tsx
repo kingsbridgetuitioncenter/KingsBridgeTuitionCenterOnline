@@ -54,11 +54,140 @@ interface KbHistoryState {
   kbQuizOpen?: boolean;
 }
 
+interface TimedCacheEntry<T> {
+  savedAt: number;
+  data: T;
+}
+
+interface CachedPortalData {
+  courses: Course[];
+  sessions: ClassSession[];
+  students: Student[];
+  attendance: AttendanceRecord[];
+  assessments: Assessment[];
+  invoices: Invoice[];
+  payments: PaymentReceipt[];
+  quizAttempts: QuizAttempt[];
+  customQuizzes: QuizSet[];
+  resources: ResourceItem[];
+  inquiries: Inquiry[];
+  tutorInvites: TutorInvite[];
+  adminInvites: AdminInvite[];
+  publicTutors: PublicTutor[];
+  myAssignedSubjects: string[];
+  myPermissions: string[];
+}
+
+const SESSION_CACHE_TTL_MS = 60 * 60 * 1000;
+const PROFILE_CACHE_PREFIX = 'kb_profile_v1:';
+const PORTAL_CACHE_PREFIX = 'kb_portal_v1:';
+const LAST_VIEW_KEY = 'kb_last_view_v1';
+const LAST_TAB_KEY = 'kb_last_tab_v1';
+
+const VALID_PORTAL_TABS: ReadonlySet<string> = new Set<PortalTab>([
+  'overview',
+  'classroom',
+  'quizzes',
+  'students',
+  'schedule',
+  'attendance',
+  'grades',
+  'fees',
+  'resources',
+  'oversight',
+  'inquiries',
+  'tutors',
+]);
+
+function readTimedCache<T>(key: string, maxAgeMs: number): T | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TimedCacheEntry<T>>;
+    if (!parsed || typeof parsed.savedAt !== 'number' || !('data' in parsed)) return null;
+    if (Date.now() - parsed.savedAt > maxAgeMs) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    return parsed.data as T;
+  } catch {
+    return null;
+  }
+}
+
+function writeTimedCache<T>(key: string, data: T): void {
+  try {
+    const entry: TimedCacheEntry<T> = {savedAt: Date.now(), data};
+    window.localStorage.setItem(key, JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
+function clearUidCaches(uid: string | null): void {
+  if (!uid) return;
+  try {
+    window.localStorage.removeItem(`${PROFILE_CACHE_PREFIX}${uid}`);
+    window.localStorage.removeItem(`${PORTAL_CACHE_PREFIX}${uid}`);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function readInitialView(): AppView {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const reqView = params.get('view');
+    const rawRoom = (params.get('room') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    if (reqView === 'live' && rawRoom) return 'classroom';
+    if (reqView === 'quizzes') return 'quizzes';
+    if (reqView === 'portal') return 'portal';
+    const saved = window.sessionStorage.getItem(LAST_VIEW_KEY);
+    if (saved === 'portal' || saved === 'quizzes') return saved;
+  } catch {
+    // Ignore storage/URL parsing errors.
+  }
+  return 'public';
+}
+
+function readInitialPortalTab(): PortalTab {
+  try {
+    const saved = window.sessionStorage.getItem(LAST_TAB_KEY);
+    if (saved && VALID_PORTAL_TABS.has(saved)) return saved as PortalTab;
+  } catch {
+    // Ignore storage errors.
+  }
+  return 'overview';
+}
+
+function writeSessionView(nextView: AppView, nextTab?: PortalTab): void {
+  try {
+    if (nextView !== 'classroom') {
+      window.sessionStorage.setItem(LAST_VIEW_KEY, nextView);
+    }
+    if (nextTab) {
+      window.sessionStorage.setItem(LAST_TAB_KEY, nextTab);
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function clearSessionView(): void {
+  try {
+    window.sessionStorage.removeItem(LAST_VIEW_KEY);
+    window.sessionStorage.removeItem(LAST_TAB_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export default function App() {
-  const [view, setView] = useState<AppView>('public');
+  const [view, setView] = useState<AppView>(() => readInitialView());
   const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
+  const [profileLoading, setProfileLoading] = useState<boolean>(() => readInitialView() === 'portal');
   const [authError, setAuthError] = useState('');
   const [showSignInModal, setShowSignInModal] = useState(false);
 
@@ -81,21 +210,27 @@ export default function App() {
   const [myPermissions, setMyPermissions] = useState<string[]>([]);
   const [activeSession, setActiveSession] = useState<ClassSession>(PREVIEW_SESSION);
   const [classroomStageMode, setClassroomStageMode] = useState<'whiteboard' | 'video'>('whiteboard');
-  const [portalTab, setPortalTab] = useState<PortalTab>('overview');
+  const [portalTab, setPortalTab] = useState<PortalTab>(() => readInitialPortalTab());
   const pendingLiveLinkRef = useRef<{roomId: string; subject: string; title: string} | null>(null);
   const historyDepthRef = useRef(0);
   const profileRef = useRef<UserProfile | null>(null);
   profileRef.current = profile;
+  const lastAuthUidRef = useRef<string | null>(null);
+  const forceFreshProfileRef = useRef(false);
+  const publicTutorsLenRef = useRef(0);
+  publicTutorsLenRef.current = publicTutors.length;
 
   const navigateView = useCallback(
     (nextView: AppView, opts?: {replace?: boolean; tab?: PortalTab}) => {
       setView(nextView);
+      const nextTab = opts?.tab || portalTab;
       if (opts?.tab) {
         setPortalTab(opts.tab);
       }
+      writeSessionView(nextView, nextView === 'portal' ? nextTab : undefined);
       const nextState: KbHistoryState = {
         kbView: nextView,
-        ...(nextView === 'portal' ? {kbTab: opts?.tab || portalTab} : {}),
+        ...(nextView === 'portal' ? {kbTab: nextTab} : {}),
       };
       if (opts?.replace) {
         window.history.replaceState(nextState, '', window.location.pathname + window.location.search);
@@ -109,6 +244,7 @@ export default function App() {
 
   const handlePortalTabChange = useCallback((nextTab: PortalTab) => {
     setPortalTab(nextTab);
+    writeSessionView('portal', nextTab);
     historyDepthRef.current += 1;
     const nextState: KbHistoryState = {kbView: 'portal', kbTab: nextTab};
     window.history.pushState(nextState, '', window.location.pathname + window.location.search);
@@ -123,6 +259,9 @@ export default function App() {
       const target: AppView = fallbackView || (profileRef.current ? 'portal' : 'public');
       if (target === 'portal') {
         setPortalTab('overview');
+        writeSessionView('portal', 'overview');
+      } else {
+        writeSessionView(target);
       }
       setView(target);
       window.history.replaceState(
@@ -135,14 +274,12 @@ export default function App() {
   );
 
   useEffect(() => {
-    const initialParams = new URLSearchParams(window.location.search);
-    const reqView = initialParams.get('view');
-    const initialView: AppView =
-      reqView === 'portal' ? 'portal' : reqView === 'quizzes' ? 'quizzes' : 'public';
+    const initialView = readInitialView();
+    const initialTab = readInitialPortalTab();
     const currentState = (window.history.state || {}) as Partial<KbHistoryState>;
     if (!currentState.kbView) {
       window.history.replaceState(
-        {kbView: initialView, ...(initialView === 'portal' ? {kbTab: 'overview' as PortalTab} : {})} satisfies KbHistoryState,
+        {kbView: initialView, ...(initialView === 'portal' ? {kbTab: initialTab} : {})} satisfies KbHistoryState,
         '',
         window.location.href,
       );
@@ -154,11 +291,15 @@ export default function App() {
       pendingLiveLinkRef.current = null;
       const targetView: AppView = state.kbView || 'public';
       if (targetView === 'portal' && !profileRef.current) {
+        writeSessionView('public');
         setView('public');
         return;
       }
       if (targetView === 'portal' && state.kbTab) {
         setPortalTab(state.kbTab);
+        writeSessionView('portal', state.kbTab);
+      } else {
+        writeSessionView(targetView);
       }
       setView(targetView);
     };
@@ -215,14 +356,8 @@ export default function App() {
 
   const isStaff = Boolean(isAdmin || profile?.role === 'tutor');
 
-  const loadPortal = useCallback(async (userProfile: UserProfile) => {
-    setPortalLoading(true);
-    try {
-      const adminFlag =
-        userProfile.role === 'admin' ||
-        (Boolean(auth.currentUser?.emailVerified) && isDirectorOwnerEmail(userProfile.email));
-      const staffFlag = adminFlag || userProfile.role === 'tutor';
-      const data = await fetchPortalData(userProfile.uid, adminFlag, staffFlag, userProfile.email);
+  const applyPortalData = useCallback(
+    (data: CachedPortalData, adminFlag: boolean, staffFlag: boolean) => {
       setCourses(data.courses);
       if (data.courses.length > 0) setPublicCourses(data.courses);
       setSessions(data.sessions);
@@ -241,7 +376,7 @@ export default function App() {
       setMyPermissions(data.myPermissions || []);
       if (adminFlag) {
         setPublicTutors(data.publicTutors);
-      } else {
+      } else if (publicTutorsLenRef.current === 0) {
         void fetchPublicTutors().then(setPublicTutors);
       }
 
@@ -278,16 +413,79 @@ export default function App() {
           navigateView('portal', {replace: true, tab: 'fees'});
         }
       }
-    } catch (err) {
-      console.error('Portal load error:', err);
-    } finally {
-      setPortalLoading(false);
-    }
-  }, [navigateView]);
+    },
+    [navigateView],
+  );
+
+  const loadPortal = useCallback(
+    async (userProfile: UserProfile, opts?: {forceRefresh?: boolean}) => {
+      const adminFlag =
+        userProfile.role === 'admin' ||
+        (Boolean(auth.currentUser?.emailVerified) && isDirectorOwnerEmail(userProfile.email));
+      const staffFlag = adminFlag || userProfile.role === 'tutor';
+      const cacheKey = `${PORTAL_CACHE_PREFIX}${userProfile.uid}`;
+
+      if (!opts?.forceRefresh) {
+        const cached = readTimedCache<CachedPortalData>(cacheKey, SESSION_CACHE_TTL_MS);
+        if (cached) {
+          applyPortalData(cached, adminFlag, staffFlag);
+          return;
+        }
+      }
+
+      setPortalLoading(true);
+      try {
+        const data = await fetchPortalData(userProfile.uid, adminFlag, staffFlag, userProfile.email);
+        const normalized: CachedPortalData = {
+          courses: data.courses,
+          sessions: data.sessions,
+          students: data.students,
+          attendance: data.attendance,
+          assessments: data.assessments,
+          invoices: data.invoices,
+          payments: data.payments,
+          quizAttempts: data.quizAttempts,
+          customQuizzes: data.customQuizzes || [],
+          resources: data.resources,
+          inquiries: data.inquiries,
+          tutorInvites: data.tutorInvites,
+          adminInvites: data.adminInvites,
+          publicTutors: data.publicTutors,
+          myAssignedSubjects: data.myAssignedSubjects || [],
+          myPermissions: data.myPermissions || [],
+        };
+        writeTimedCache(cacheKey, normalized);
+        applyPortalData(normalized, adminFlag, staffFlag);
+      } catch (err) {
+        console.error('Portal load error:', err);
+      } finally {
+        setPortalLoading(false);
+      }
+    },
+    [applyPortalData],
+  );
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
+        lastAuthUidRef.current = fbUser.uid;
+        const isExplicitSignIn = forceFreshProfileRef.current;
+        forceFreshProfileRef.current = false;
+        const profileCacheKey = `${PROFILE_CACHE_PREFIX}${fbUser.uid}`;
+
+        if (!isExplicitSignIn) {
+          const cachedProfile = readTimedCache<UserProfile>(profileCacheKey, SESSION_CACHE_TTL_MS);
+          if (cachedProfile) {
+            setAuthError('');
+            setProfile(cachedProfile);
+            setProfileLoading(false);
+            await loadPortal(cachedProfile);
+            setAuthReady(true);
+            return;
+          }
+        }
+
+        setProfileLoading(true);
         try {
           const userProf = await ensureUserProfile({
             uid: fbUser.uid,
@@ -295,12 +493,42 @@ export default function App() {
             email: fbUser.email,
             emailVerified: fbUser.emailVerified,
           });
+          writeTimedCache(profileCacheKey, userProf);
+          setAuthError('');
           setProfile(userProf);
-          await loadPortal(userProf);
+          setProfileLoading(false);
+          await loadPortal(userProf, {forceRefresh: isExplicitSignIn});
         } catch (err) {
           console.error('Profile setup error:', err);
+          setProfileLoading(false);
+          const raw = err instanceof Error ? err.message : String(err || '');
+          const lower = raw.toLowerCase();
+          if (lower.includes('quota') || lower.includes('resource-exhausted') || lower.includes('resource_exhausted')) {
+            setAuthError(
+              'Sign-in succeeded, but the database daily free read quota has been reached. Access will resume after the daily reset (midnight Pacific Time / 10:00 AM CAT) or after upgrading the database plan.',
+            );
+          } else if (lower.includes('permission') || lower.includes('insufficient')) {
+            setAuthError(
+              'Sign-in succeeded, but your portal profile could not be loaded due to a database permission error. Please contact the administrator.',
+            );
+          } else if (lower.includes('offline') || lower.includes('network')) {
+            setAuthError(
+              'Sign-in succeeded, but we could not reach the database. Please check your internet connection and try again.',
+            );
+          } else {
+            setAuthError(
+              'Sign-in succeeded, but your portal profile could not be loaded right now. Please try again in a moment.',
+            );
+          }
         }
       } else {
+        if (lastAuthUidRef.current) {
+          clearUidCaches(lastAuthUidRef.current);
+          lastAuthUidRef.current = null;
+        }
+        clearSessionView();
+        forceFreshProfileRef.current = false;
+        setProfileLoading(false);
         setProfile(null);
         setCourses([]);
         setSessions([]);
@@ -317,6 +545,7 @@ export default function App() {
         setAdminInvites([]);
         setMyAssignedSubjects([]);
         setMyPermissions([]);
+        setView((prev) => (prev === 'portal' ? 'public' : prev));
       }
       setAuthReady(true);
     });
@@ -330,14 +559,26 @@ export default function App() {
 
   const handleGoogleSignIn = async () => {
     setAuthError('');
-    await signInWithPopup(auth, googleProvider);
-    if (!pendingLiveLinkRef.current) navigateView('portal', {tab: 'overview'});
+    forceFreshProfileRef.current = true;
+    try {
+      await signInWithPopup(auth, googleProvider);
+      if (!pendingLiveLinkRef.current) navigateView('portal', {tab: 'overview'});
+    } catch (err) {
+      forceFreshProfileRef.current = false;
+      throw err;
+    }
   };
 
   const handleEmailSignIn = async (email: string, password: string) => {
     setAuthError('');
-    await signInWithEmail(email, password);
-    if (!pendingLiveLinkRef.current) navigateView('portal', {tab: 'overview'});
+    forceFreshProfileRef.current = true;
+    try {
+      await signInWithEmail(email, password);
+      if (!pendingLiveLinkRef.current) navigateView('portal', {tab: 'overview'});
+    } catch (err) {
+      forceFreshProfileRef.current = false;
+      throw err;
+    }
   };
 
   const handleResetPassword = async (email: string) => {
@@ -345,6 +586,10 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    const uid = lastAuthUidRef.current || auth.currentUser?.uid || null;
+    clearUidCaches(uid);
+    clearSessionView();
+    forceFreshProfileRef.current = false;
     await signOut(auth);
     historyDepthRef.current = 0;
     setPortalTab('overview');
@@ -380,7 +625,7 @@ export default function App() {
       status: 'Present',
       joinedVia: 'Online Classroom',
     });
-    await loadPortal(profile);
+    await loadPortal(profile, {forceRefresh: true});
   };
 
   const handleSetActiveSessionStatus = async (nextStatus: 'Live' | 'Completed') => {
@@ -390,7 +635,7 @@ export default function App() {
     if (profile && isStaff && targetId && !targetId.startsWith('instant-') && targetId !== 'preview-session') {
       try {
         await updateSessionStatus(targetId, nextStatus);
-        void loadPortal(profile);
+        void loadPortal(profile, {forceRefresh: true});
       } catch (err) {
         console.error('Could not update session status:', err);
       }
@@ -399,8 +644,8 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      {authError && view === 'public' && (
-        <div className="bg-[#FEE4E2] border-b border-[#B42318]/20 text-[#B42318] text-xs font-medium px-6 py-2 text-center">
+      {authError && (view === 'public' || (view === 'portal' && !profile && !profileLoading)) && (
+        <div className="bg-kb-danger-soft-alt border-b border-[#B42318]/20 text-kb-danger-text text-xs font-medium px-6 py-2.5 text-center">
           {authError}
         </div>
       )}
@@ -455,7 +700,7 @@ export default function App() {
                     studentName: students[0]?.fullName || profile.displayName,
                     ...data,
                   });
-                  await loadPortal(profile);
+                  await loadPortal(profile, {forceRefresh: true});
                 }
               : undefined
           }
@@ -463,7 +708,11 @@ export default function App() {
             profile && isStaff
               ? async (input) => {
                   const created = await createEczQuiz(input);
-                  setCustomQuizzes((prev) => [created, ...prev]);
+                  const next = [created, ...customQuizzes];
+                  const cacheKey = `${PORTAL_CACHE_PREFIX}${profile.uid}`;
+                  const cached = readTimedCache<CachedPortalData>(cacheKey, SESSION_CACHE_TTL_MS);
+                  if (cached) writeTimedCache(cacheKey, {...cached, customQuizzes: next});
+                  setCustomQuizzes(next);
                   return created;
                 }
               : undefined
@@ -472,11 +721,22 @@ export default function App() {
             profile && isStaff
               ? async (quizId) => {
                   await deleteEczQuiz(quizId);
-                  setCustomQuizzes((prev) => prev.filter((q) => q.id !== quizId));
+                  const next = customQuizzes.filter((q) => q.id !== quizId);
+                  const cacheKey = `${PORTAL_CACHE_PREFIX}${profile.uid}`;
+                  const cached = readTimedCache<CachedPortalData>(cacheKey, SESSION_CACHE_TTL_MS);
+                  if (cached) writeTimedCache(cacheKey, {...cached, customQuizzes: next});
+                  setCustomQuizzes(next);
                 }
               : undefined
           }
         />
+      ) : view === 'portal' && profileLoading && !profile ? (
+        <div className="min-h-screen bg-kb-canvas flex items-center justify-center p-6">
+          <div className="text-center space-y-2">
+            <div className="w-8 h-8 border-2 border-kb-emerald-border border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-sm font-medium text-kb-ink">Opening your KingsBridge portal...</p>
+          </div>
+        </div>
       ) : view === 'portal' && profile ? (
         <PortalView
           profile={profile}
@@ -502,7 +762,7 @@ export default function App() {
           activeTab={portalTab}
           onTabChange={handlePortalTabChange}
           onBack={() => handleBackNavigation('public')}
-          onRefresh={() => loadPortal(profile)}
+          onRefresh={() => loadPortal(profile, {forceRefresh: true})}
           onOpenClassroom={handleOpenClassroom}
           onViewPublicSite={() => navigateView('public')}
           onSignOut={handleSignOut}

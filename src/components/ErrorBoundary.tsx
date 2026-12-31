@@ -19,10 +19,10 @@ export class ErrorBoundary extends React.Component<{children: React.ReactNode}, 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F9F9F7] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-[#E2E5DE] p-8 rounded-lg space-y-4">
-            <h1 className="font-serif text-2xl font-semibold text-[#13201B]">Something went wrong</h1>
-            <p className="text-sm text-[#52605A] leading-relaxed">
+        <div className="min-h-screen bg-kb-canvas flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-kb-surface border border-kb-border p-8 rounded-lg space-y-4">
+            <h1 className="font-serif text-2xl font-semibold text-kb-ink">Something went wrong</h1>
+            <p className="text-sm text-kb-muted leading-relaxed">
               We encountered an issue while updating your workspace. Please refresh the page to continue.
             </p>
             <button

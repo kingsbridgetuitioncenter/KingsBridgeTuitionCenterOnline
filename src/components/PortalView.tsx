@@ -104,6 +104,7 @@ import {QuizzesView} from './QuizzesView';
 import {FeeReceiptModal, ReportCardModal} from './ReportCardModal';
 import {PWAInstallButton} from './PWAInstallButton';
 import {SetPasswordModal} from './SetPasswordModal';
+import {ThemeToggle} from './ThemeToggle';
 import type {
   AdminInvite,
   Assessment,
@@ -1658,14 +1659,14 @@ export function PortalView({
   const roleLabel = profile.position || (isAdmin ? 'Director / Admin' : isStaff ? 'Tutor' : 'Parent / Student');
 
   return (
-    <div className="min-h-screen bg-[#F9F9F7] flex overflow-x-clip">
+    <div className="min-h-screen bg-kb-canvas flex overflow-x-clip">
       {/* Sidebar */}
-      <aside className="hidden md:flex w-64 flex-col bg-white border-r border-[#E2E5DE] shrink-0 no-print">
-        <div className="h-16 px-6 flex items-center border-b border-[#E2E5DE]">
+      <aside className="hidden md:flex w-64 flex-col bg-kb-surface border-r border-kb-border shrink-0 no-print">
+        <div className="h-16 px-6 flex items-center border-b border-kb-border">
           <button
             type="button"
             onClick={onViewPublicSite}
-            className="inline-flex items-center gap-2.5 font-serif text-xl font-semibold tracking-tight text-[#13201B] cursor-pointer"
+            className="inline-flex items-center gap-2.5 font-serif text-xl font-semibold tracking-tight text-kb-ink cursor-pointer"
           >
             <img
               src={ASSETS.logoMark}
@@ -1684,8 +1685,8 @@ export function PortalView({
               onClick={() => setActiveTab(id)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer ${
                 activeTab === id
-                  ? 'bg-[#E8F0ED] text-[#0F4C3A]'
-                  : 'text-[#52605A] hover:bg-[#F1F2EE] hover:text-[#13201B]'
+                  ? 'bg-kb-emerald-soft text-kb-emerald-text'
+                  : 'text-kb-muted hover:bg-kb-subtle hover:text-kb-ink'
               }`}
             >
               <span className="flex items-center gap-2.5 truncate">
@@ -1693,23 +1694,23 @@ export function PortalView({
                 {label}
               </span>
               {id === 'overview' && isAdmin && billingReminders.length > 0 && (
-                <span className="font-mono text-xs tabular-nums text-[#B42318]">{billingReminders.length}</span>
+                <span className="font-mono text-xs tabular-nums text-kb-danger-text">{billingReminders.length}</span>
               )}
               {id === 'inquiries' && newInquiryCount > 0 && (
-                <span className="font-mono text-xs tabular-nums text-[#0F4C3A]">{newInquiryCount}</span>
+                <span className="font-mono text-xs tabular-nums text-kb-emerald-text">{newInquiryCount}</span>
               )}
               {id === 'fees' && isAdmin && pendingReceiptsCount > 0 && (
-                <span className="font-mono text-xs tabular-nums text-[#9C7125]">{pendingReceiptsCount}</span>
+                <span className="font-mono text-xs tabular-nums text-kb-brass-text">{pendingReceiptsCount}</span>
               )}
             </button>
           ))}
         </nav>
 
-        <div className="p-4 border-t border-[#E2E5DE] space-y-3">
+        <div className="p-4 border-t border-kb-border space-y-3">
           <PWAInstallButton compact alwaysShow fullWidth label="Install Mobile App" />
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#13201B] truncate">{profile.displayName}</p>
-            <p className="text-xs text-[#52605A] truncate">
+            <p className="text-sm font-semibold text-kb-ink truncate">{profile.displayName}</p>
+            <p className="text-xs text-kb-muted truncate">
               {roleLabel} · {profile.email}
             </p>
           </div>
@@ -1717,7 +1718,7 @@ export function PortalView({
             <button
               type="button"
               onClick={onViewPublicSite}
-              className="inline-flex items-center gap-1 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+              className="inline-flex items-center gap-1 text-kb-muted hover:text-kb-ink cursor-pointer"
             >
               <Globe className="w-3.5 h-3.5" />
               Website
@@ -1725,7 +1726,7 @@ export function PortalView({
             <button
               type="button"
               onClick={() => setShowPasswordModal(true)}
-              className="inline-flex items-center gap-1 text-[#52605A] hover:text-[#0F4C3A] cursor-pointer"
+              className="inline-flex items-center gap-1 text-kb-muted hover:text-kb-emerald-text cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
               Password
@@ -1733,7 +1734,7 @@ export function PortalView({
             <button
               type="button"
               onClick={() => void handleReloadApp()}
-              className="inline-flex items-center gap-1 text-[#52605A] hover:text-[#0F4C3A] cursor-pointer"
+              className="inline-flex items-center gap-1 text-kb-muted hover:text-kb-emerald-text cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Update App
@@ -1741,7 +1742,7 @@ export function PortalView({
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex items-center gap-1 text-[#52605A] hover:text-[#B42318] cursor-pointer"
+              className="inline-flex items-center gap-1 text-kb-muted hover:text-kb-danger-text cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
@@ -1752,7 +1753,7 @@ export function PortalView({
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 no-print">
-        <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white border-b border-[#E2E5DE] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+        <header className="sticky top-0 z-30 h-14 sm:h-16 bg-kb-surface border-b border-kb-border px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
@@ -1766,13 +1767,13 @@ export function PortalView({
                 }
               }}
               aria-label="Go back"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#13201B] bg-[#F9F9F7] border border-[#CBD0C8] rounded-md hover:bg-[#E8F0ED] hover:border-[#0F4C3A] hover:text-[#0F4C3A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-kb-ink bg-kb-canvas border border-kb-border-strong rounded-md hover:bg-kb-emerald-soft hover:border-kb-emerald-border hover:text-kb-emerald-text transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Back</span>
             </button>
-            <span className="text-sm text-[#52605A] hidden md:inline">KingsBridge Monze /</span>
-            <h1 className="font-serif text-base sm:text-lg font-semibold text-[#13201B] truncate">{currentTabLabel}</h1>
+            <span className="text-sm text-kb-muted hidden md:inline">KingsBridge Monze /</span>
+            <h1 className="font-serif text-base sm:text-lg font-semibold text-kb-ink truncate">{currentTabLabel}</h1>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -1782,7 +1783,7 @@ export function PortalView({
               onClick={() => firstJoinableSession && onOpenClassroom(firstJoinableSession)}
               className={`inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 !firstJoinableSession
-                  ? 'bg-[#E2E5DE] text-[#52605A] cursor-not-allowed'
+                  ? 'bg-kb-border text-kb-muted cursor-not-allowed'
                   : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C] cursor-pointer'
               }`}
             >
@@ -1804,17 +1805,18 @@ export function PortalView({
               disabled={refreshing || loading}
               title="Refresh latest data"
               aria-label="Refresh latest data"
-              className="inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-2 text-xs font-semibold text-[#13201B] border border-[#E2E5DE] bg-white rounded-md hover:bg-[#F1F2EE] disabled:opacity-60 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-2 text-xs font-semibold text-kb-ink border border-kb-border bg-kb-surface rounded-md hover:bg-kb-subtle disabled:opacity-60 cursor-pointer shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
               <span className="hidden lg:inline">Refresh</span>
             </button>
+            <ThemeToggle />
             <button
               type="button"
               onClick={onViewPublicSite}
               title="Public Website"
               aria-label="Open public website"
-              className="md:hidden inline-flex items-center justify-center p-1.5 sm:p-2 text-[#52605A] border border-[#E2E5DE] rounded-md hover:bg-[#F1F2EE] cursor-pointer shrink-0"
+              className="md:hidden inline-flex items-center justify-center p-1.5 sm:p-2 text-kb-muted border border-kb-border rounded-md hover:bg-kb-subtle cursor-pointer shrink-0"
             >
               <Globe className="w-4 h-4" />
             </button>
@@ -1822,7 +1824,7 @@ export function PortalView({
               type="button"
               onClick={onSignOut}
               aria-label="Log out"
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-white bg-[#B42318] sm:text-[#B42318] sm:bg-[#FEF3F2] border border-[#B42318]/30 rounded-md hover:bg-[#912018] sm:hover:bg-[#FEE4E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-white bg-[#B42318] sm:text-kb-danger-text sm:bg-kb-danger-soft border border-[#B42318]/30 rounded-md hover:bg-[#912018] sm:hover:bg-kb-danger-soft-alt transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span>Log Out</span>
@@ -1831,14 +1833,14 @@ export function PortalView({
         </header>
 
         {/* Mobile Tab Bar */}
-        <div className="md:hidden bg-white border-b border-[#E2E5DE] px-3 py-2 flex items-center gap-1 overflow-x-auto">
+        <div className="md:hidden bg-kb-surface border-b border-kb-border px-3 py-2 flex items-center gap-1 overflow-x-auto">
           {visibleNav.map(({id, label}) => (
             <button
               key={id}
               type="button"
               onClick={() => setActiveTab(id)}
               className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 ${
-                activeTab === id ? 'bg-[#E8F0ED] text-[#0F4C3A]' : 'text-[#52605A]'
+                activeTab === id ? 'bg-kb-emerald-soft text-kb-emerald-text' : 'text-kb-muted'
               }`}
             >
               {label}
@@ -1848,19 +1850,19 @@ export function PortalView({
 
         <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
           {toast && (
-            <div className="bg-[#E8F0ED] border border-[#0F4C3A]/20 text-[#0F4C3A] text-sm font-medium px-4 py-2.5 rounded-md">
+            <div className="bg-kb-emerald-soft border border-kb-emerald-border/20 text-kb-emerald-text text-sm font-medium px-4 py-2.5 rounded-md">
               {toast}
             </div>
           )}
 
           {isLearnerDisabled && (
-            <div className="bg-[#FEF3F2] border border-[#B42318]/30 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-kb-danger-soft border border-[#B42318]/30 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="font-serif text-base font-semibold text-[#B42318] flex items-center gap-2">
+                <h2 className="font-serif text-base font-semibold text-kb-danger-text flex items-center gap-2">
                   <Ban className="w-4 h-4 shrink-0" />
                   Account Paused — Tuition Renewal Required
                 </h2>
-                <p className="text-sm text-[#13201B]">
+                <p className="text-sm text-kb-ink">
                   Your Live Classroom access is temporarily paused because monthly tuition ({formatCurrency(100)} per subject) is unpaid or expired. Pay via MTN MoMo or Airtel Money to <span className="font-mono font-semibold">{CENTER_CONTACT.phoneDisplay}</span> and submit your reference to restore access.
                 </p>
               </div>
@@ -1878,7 +1880,7 @@ export function PortalView({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3.5 py-2 text-xs font-semibold border border-[#0F4C3A] text-[#0F4C3A] bg-white rounded-md hover:bg-[#E8F0ED] whitespace-nowrap"
+                  className="px-3.5 py-2 text-xs font-semibold border border-kb-emerald-border text-kb-emerald-text bg-kb-surface rounded-md hover:bg-kb-emerald-soft whitespace-nowrap"
                 >
                   WhatsApp Admin
                 </a>
@@ -1887,10 +1889,10 @@ export function PortalView({
           )}
 
           {isAdmin && !loading && courses.length === 0 && students.length === 0 && (
-            <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-kb-surface border border-kb-border rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="font-serif text-lg font-semibold text-[#13201B]">Start with sample Monze center records</h2>
-                <p className="text-sm text-[#52605A]">
+                <h2 className="font-serif text-lg font-semibold text-kb-ink">Start with sample Monze center records</h2>
+                <p className="text-sm text-kb-muted">
                   Populate starter ECZ courses, learners, live sessions, mock grades, invoices, and past-paper notes in Firestore.
                 </p>
               </div>
@@ -1909,43 +1911,43 @@ export function PortalView({
           {activeTab === 'overview' && (
             <div className="space-y-8">
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white border border-[#E2E5DE] rounded-lg p-5">
-                  <p className="text-xs text-[#52605A]">{isStaff ? 'Enrolled Learners' : 'Linked Learners'}</p>
-                  <p className="mt-2 font-mono text-2xl font-semibold text-[#13201B] tabular-nums">{visibleStudents.length}</p>
+                <div className="bg-kb-surface border border-kb-border rounded-lg p-5">
+                  <p className="text-xs text-kb-muted">{isStaff ? 'Enrolled Learners' : 'Linked Learners'}</p>
+                  <p className="mt-2 font-mono text-2xl font-semibold text-kb-ink tabular-nums">{visibleStudents.length}</p>
                 </div>
-                <div className="bg-white border border-[#E2E5DE] rounded-lg p-5">
-                  <p className="text-xs text-[#52605A]">Scheduled Classes</p>
-                  <p className="mt-2 font-mono text-2xl font-semibold text-[#13201B] tabular-nums">{visibleSessions.length}</p>
+                <div className="bg-kb-surface border border-kb-border rounded-lg p-5">
+                  <p className="text-xs text-kb-muted">Scheduled Classes</p>
+                  <p className="mt-2 font-mono text-2xl font-semibold text-kb-ink tabular-nums">{visibleSessions.length}</p>
                 </div>
-                <div className="bg-white border border-[#E2E5DE] rounded-lg p-5">
-                  <p className="text-xs text-[#52605A]">ECZ Quiz Attempts</p>
-                  <p className="mt-2 font-mono text-2xl font-semibold text-[#13201B] tabular-nums">{visibleQuizAttempts.length}</p>
+                <div className="bg-kb-surface border border-kb-border rounded-lg p-5">
+                  <p className="text-xs text-kb-muted">ECZ Quiz Attempts</p>
+                  <p className="mt-2 font-mono text-2xl font-semibold text-kb-ink tabular-nums">{visibleQuizAttempts.length}</p>
                 </div>
-                <div className="bg-white border border-[#E2E5DE] rounded-lg p-5">
-                  <p className="text-xs text-[#52605A]">{isAdmin ? 'Open Tuition Fees' : 'Balance Due'}</p>
-                  <p className="mt-2 font-mono text-2xl font-semibold text-[#13201B] tabular-nums">
+                <div className="bg-kb-surface border border-kb-border rounded-lg p-5">
+                  <p className="text-xs text-kb-muted">{isAdmin ? 'Open Tuition Fees' : 'Balance Due'}</p>
+                  <p className="mt-2 font-mono text-2xl font-semibold text-kb-ink tabular-nums">
                     {formatCurrency(totalPendingFees)}
                   </p>
                 </div>
               </div>
 
               {isStaff && (
-                <div className="bg-white border border-[#E2E5DE] rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-kb-surface border border-kb-border rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-[#52605A]">Your Position:</span>
+                    <span className="text-xs font-semibold text-kb-muted">Your Position:</span>
                     <span className="px-2.5 py-0.5 text-xs font-semibold bg-[#0F4C3A] text-white rounded">
                       {roleLabel}
                     </span>
                     {myPermissions.slice(0, 4).map((permId) => (
                       <span
                         key={permId}
-                        className="px-2 py-0.5 text-[11px] font-medium bg-[#F9F9F7] border border-[#E2E5DE] text-[#52605A] rounded"
+                        className="px-2 py-0.5 text-[11px] font-medium bg-kb-canvas border border-kb-border text-kb-muted rounded"
                       >
                         {getPermissionLabel(permId)}
                       </span>
                     ))}
                     {myPermissions.length > 4 && (
-                      <span className="text-[11px] text-[#52605A]">
+                      <span className="text-[11px] text-kb-muted">
                         +{myPermissions.length - 4} more
                       </span>
                     )}
@@ -1954,7 +1956,7 @@ export function PortalView({
                     <button
                       type="button"
                       onClick={() => setActiveTab('oversight')}
-                      className="text-xs font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                      className="text-xs font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer whitespace-nowrap"
                     >
                       Open Tutor Oversight
                     </button>
@@ -1963,15 +1965,15 @@ export function PortalView({
               )}
 
               {!isAdmin && isStaff && (
-                <div className="bg-white border border-[#E2E5DE] rounded-lg px-5 py-4 flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-[#52605A] mr-1">Your Assigned Subjects:</span>
+                <div className="bg-kb-surface border border-kb-border rounded-lg px-5 py-4 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-kb-muted mr-1">Your Assigned Subjects:</span>
                   {myAssignedSubjects.length === 0 ? (
-                    <span className="text-xs text-[#52605A]">No specific subjects assigned yet. Contact admin to assign your subjects.</span>
+                    <span className="text-xs text-kb-muted">No specific subjects assigned yet. Contact admin to assign your subjects.</span>
                   ) : (
                     myAssignedSubjects.map((subj) => (
                       <span
                         key={subj}
-                        className="px-2.5 py-1 text-xs font-semibold bg-[#E8F0ED] text-[#0F4C3A] border border-[#0F4C3A]/15 rounded"
+                        className="px-2.5 py-1 text-xs font-semibold bg-kb-emerald-soft text-kb-emerald-text border border-kb-emerald-border/15 rounded"
                       >
                         {subj}
                       </span>
@@ -1981,16 +1983,16 @@ export function PortalView({
               )}
 
               {!isStaff && (
-                <div className="bg-white border border-[#E2E5DE] rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-kb-surface border border-kb-border rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-[#52605A] mr-1">Your Paid Subjects:</span>
+                    <span className="text-xs font-semibold text-kb-muted mr-1">Your Paid Subjects:</span>
                     {learnerPaidSubjects.length === 0 ? (
-                      <span className="text-xs text-[#9C7125]">No active paid subjects yet ({formatCurrency(100)}/subject/month).</span>
+                      <span className="text-xs text-kb-brass-text">No active paid subjects yet ({formatCurrency(100)}/subject/month).</span>
                     ) : (
                       learnerPaidSubjects.map((subj) => (
                         <span
                           key={subj}
-                          className="px-2.5 py-1 text-xs font-semibold bg-[#E8F0ED] text-[#0F4C3A] border border-[#0F4C3A]/15 rounded"
+                          className="px-2.5 py-1 text-xs font-semibold bg-kb-emerald-soft text-kb-emerald-text border border-kb-emerald-border/15 rounded"
                         >
                           {subj}
                         </span>
@@ -2000,7 +2002,7 @@ export function PortalView({
                   <button
                     type="button"
                     onClick={() => openPayForSubject('additional subject')}
-                    className="text-xs font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                    className="text-xs font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer whitespace-nowrap"
                   >
                     Pay / Add Subject
                   </button>
@@ -2008,32 +2010,32 @@ export function PortalView({
               )}
 
               {isAdmin && hasPerm('manage_billing') && students.length > 0 && (
-                <section className="bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-4">
+                <section className="bg-kb-surface border border-kb-border rounded-lg p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="font-serif text-lg font-semibold text-[#13201B] flex items-center gap-2">
+                      <h2 className="font-serif text-lg font-semibold text-kb-ink flex items-center gap-2">
                         {billingReminders.length > 0 ? (
-                          <AlertTriangle className="w-4 h-4 text-[#B42318]" />
+                          <AlertTriangle className="w-4 h-4 text-kb-danger-text" />
                         ) : (
-                          <CheckCircle2 className="w-4 h-4 text-[#0F4C3A]" />
+                          <CheckCircle2 className="w-4 h-4 text-kb-emerald-text" />
                         )}
                         Payment Expiry &amp; Overdue Reminders
                       </h2>
-                      <p className="text-xs text-[#52605A] mt-0.5">
+                      <p className="text-xs text-kb-muted mt-0.5">
                         Tracks learners whose tuition has expired, expires within 5 days, is overdue, or is currently disabled.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveTab('students')}
-                      className="text-xs font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+                      className="text-xs font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer"
                     >
                       Manage Students
                     </button>
                   </div>
 
                   {billingReminders.length === 0 ? (
-                    <p className="text-sm text-[#0F4C3A] bg-[#E8F0ED] border border-[#0F4C3A]/15 rounded-md px-4 py-3">
+                    <p className="text-sm text-kb-emerald-text bg-kb-emerald-soft border border-kb-emerald-border/15 rounded-md px-4 py-3">
                       All active learners are paid up and not expiring within the next 5 days.
                     </p>
                   ) : (
@@ -2041,8 +2043,8 @@ export function PortalView({
                       {billingReminders.map(({student: s, info}) => {
                         const badgeClass =
                           info.state === 'expired' || info.state === 'disabled'
-                            ? 'text-[#B42318] bg-[#FEF3F2] border-[#B42318]/20'
-                            : 'text-[#9C7125] bg-[#FDF8EE] border-[#9C7125]/25';
+                            ? 'text-kb-danger-text bg-kb-danger-soft border-[#B42318]/20'
+                            : 'text-kb-brass-text bg-kb-brass-soft border-[#9C7125]/25';
                         const reminderMsg = `Hello ${s.parentName}, friendly reminder from KingsBridge Tuition Center (Monze): Monthly tuition (${formatCurrency(s.monthlyFeeDue)}) for ${s.fullName} (${s.primaryCourse}) is ${
                           info.state === 'expired'
                             ? `expired (${s.expiryDate || 'overdue'})`
@@ -2054,12 +2056,12 @@ export function PortalView({
                           <div key={s.id} className="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-semibold text-[#13201B]">{s.fullName}</span>
+                                <span className="text-sm font-semibold text-kb-ink">{s.fullName}</span>
                                 <span className={`px-2 py-0.5 text-[11px] font-semibold border rounded ${badgeClass}`}>
                                   {info.label}
                                 </span>
                               </div>
-                              <p className="text-xs text-[#52605A]">
+                              <p className="text-xs text-kb-muted">
                                 {s.primaryCourse} · Parent: {s.parentName}
                                 {s.paymentDate ? ` · Paid: ${s.paymentDate}` : ''}
                                 {s.expiryDate ? ` · Expires: ${s.expiryDate}` : ''}
@@ -2078,7 +2080,7 @@ export function PortalView({
                                 href={`https://wa.me/?text=${encodeURIComponent(reminderMsg)}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="px-2.5 py-1.5 text-xs font-medium border border-[#0F4C3A] text-[#0F4C3A] rounded hover:bg-[#E8F0ED] whitespace-nowrap"
+                                className="px-2.5 py-1.5 text-xs font-medium border border-kb-emerald-border text-kb-emerald-text rounded hover:bg-kb-emerald-soft whitespace-nowrap"
                               >
                                 WhatsApp Remind
                               </a>
@@ -2088,8 +2090,8 @@ export function PortalView({
                                 onClick={() => void handleToggleStudentDisabled(s)}
                                 className={`px-2.5 py-1.5 text-xs font-medium border rounded cursor-pointer whitespace-nowrap ${
                                   s.status === 'Disabled'
-                                    ? 'border-[#0F4C3A] text-[#0F4C3A] hover:bg-[#E8F0ED]'
-                                    : 'border-[#B42318]/40 text-[#B42318] hover:bg-[#FEF3F2]'
+                                    ? 'border-kb-emerald-border text-kb-emerald-text hover:bg-kb-emerald-soft'
+                                    : 'border-[#B42318]/40 text-kb-danger-text hover:bg-kb-danger-soft'
                                 }`}
                               >
                                 {s.status === 'Disabled' ? 'Enable' : 'Disable'}
@@ -2104,19 +2106,19 @@ export function PortalView({
               )}
 
               <div className="grid lg:grid-cols-12 gap-6">
-                <section className="lg:col-span-7 bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-4">
+                <section className="lg:col-span-7 bg-kb-surface border border-kb-border rounded-lg p-6 space-y-4">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-serif text-lg font-semibold text-[#13201B]">Upcoming Classes</h2>
+                    <h2 className="font-serif text-lg font-semibold text-kb-ink">Upcoming Classes</h2>
                     <button
                       type="button"
                       onClick={() => setActiveTab('schedule')}
-                      className="text-xs font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+                      className="text-xs font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer"
                     >
                       View Schedule
                     </button>
                   </div>
                   {visibleSessions.length === 0 ? (
-                    <div className="py-6 text-sm text-[#52605A] flex items-center justify-between gap-4">
+                    <div className="py-6 text-sm text-kb-muted flex items-center justify-between gap-4">
                       <span>
                         {isRestrictedTutor && myAssignedSubjects.length === 0
                           ? 'No subjects assigned yet — ask Mr. Lovewell Moonze or Levas Kamwajo to assign your subjects.'
@@ -2128,7 +2130,7 @@ export function PortalView({
                         <button
                           type="button"
                           onClick={() => onOpenClassroom(firstJoinableSession)}
-                          className="text-xs font-semibold text-[#0F4C3A] underline whitespace-nowrap shrink-0 cursor-pointer"
+                          className="text-xs font-semibold text-kb-emerald-text underline whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           Open Room
                         </button>
@@ -2136,7 +2138,7 @@ export function PortalView({
                         <button
                           type="button"
                           onClick={() => setActiveTab('fees')}
-                          className="text-xs font-semibold text-[#9C7125] underline whitespace-nowrap shrink-0 cursor-pointer"
+                          className="text-xs font-semibold text-kb-brass-text underline whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           Fees &amp; MoMo
                         </button>
@@ -2152,20 +2154,20 @@ export function PortalView({
                           <div key={sess.id} className="py-3.5 flex items-center justify-between gap-4">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <p className="text-sm font-semibold text-[#13201B] truncate">{sess.courseTitle}</p>
+                                <p className="text-sm font-semibold text-kb-ink truncate">{sess.courseTitle}</p>
                                 {!isAdmin && isStaff && myAssignedSubjects.length > 0 && assignedToTutor && (
-                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#E8F0ED] text-[#0F4C3A] rounded shrink-0">
+                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-kb-emerald-soft text-kb-emerald-text rounded shrink-0">
                                     Assigned
                                   </span>
                                 )}
                                 {!isStaff && !allowed && (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/25 rounded shrink-0">
+                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold bg-kb-brass-soft text-kb-brass-text border border-[#9C7125]/25 rounded shrink-0">
                                     <Lock className="w-2.5 h-2.5" />
                                     {lockReason}
                                   </span>
                                 )}
                               </div>
-                              <p className="text-xs text-[#52605A]">
+                              <p className="text-xs text-kb-muted">
                                 {sess.dateLabel} · {sess.startTime}–{sess.endTime} · {sess.mode} · {sess.status}
                               </p>
                             </div>
@@ -2173,7 +2175,7 @@ export function PortalView({
                               <button
                                 type="button"
                                 onClick={() => onOpenClassroom(sess)}
-                                className="px-3 py-1.5 text-xs font-semibold border border-[#0F4C3A] text-[#0F4C3A] hover:bg-[#E8F0ED] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-semibold border border-kb-emerald-border text-kb-emerald-text hover:bg-kb-emerald-soft rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                               >
                                 Join
                               </button>
@@ -2181,7 +2183,7 @@ export function PortalView({
                               <button
                                 type="button"
                                 onClick={() => openPayForSubject(sess.subject)}
-                                className="px-3 py-1.5 text-xs font-semibold border border-[#9C7125]/40 text-[#9C7125] bg-[#FDF8EE] hover:bg-[#F9EEDB] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-semibold border border-[#9C7125]/40 text-kb-brass-text bg-kb-brass-soft hover:bg-kb-brass-soft-hover rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                               >
                                 {isLearnerDisabled ? 'Paused' : 'Pay K100'}
                               </button>
@@ -2193,33 +2195,33 @@ export function PortalView({
                   )}
                 </section>
 
-                <section className="lg:col-span-5 bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-4">
+                <section className="lg:col-span-5 bg-kb-surface border border-kb-border rounded-lg p-6 space-y-4">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-serif text-lg font-semibold text-[#13201B]">
+                    <h2 className="font-serif text-lg font-semibold text-kb-ink">
                       {isAdmin ? 'Recent Trial Inquiries' : 'Recent Assessments'}
                     </h2>
                     <button
                       type="button"
                       onClick={() => setActiveTab(isAdmin ? 'inquiries' : 'grades')}
-                      className="text-xs font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+                      className="text-xs font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer"
                     >
                       View All
                     </button>
                   </div>
                   {isAdmin ? (
                     inquiries.length === 0 ? (
-                      <p className="py-6 text-sm text-[#52605A]">
+                      <p className="py-6 text-sm text-kb-muted">
                         Public trial-class requests submitted on the website will appear here.
                       </p>
                     ) : (
                       <div className="divide-y divide-[#E2E5DE]">
                         {inquiries.slice(0, 4).map((inq) => (
                           <div key={inq.id} className="py-3 space-y-0.5">
-                            <div className="flex items-center justify-between text-xs text-[#52605A]">
-                              <span className="font-semibold text-[#13201B]">{inq.parentName}</span>
+                            <div className="flex items-center justify-between text-xs text-kb-muted">
+                              <span className="font-semibold text-kb-ink">{inq.parentName}</span>
                               <span>{inq.status}</span>
                             </div>
-                            <p className="text-xs text-[#52605A]">
+                            <p className="text-xs text-kb-muted">
                               {inq.studentName} · {inq.gradeLevel} · {inq.subjectInterest}
                             </p>
                           </div>
@@ -2227,16 +2229,16 @@ export function PortalView({
                       </div>
                     )
                   ) : assessments.length === 0 ? (
-                    <p className="py-6 text-sm text-[#52605A]">Tutor assessments and feedback notes will appear here.</p>
+                    <p className="py-6 text-sm text-kb-muted">Tutor assessments and feedback notes will appear here.</p>
                   ) : (
                     <div className="divide-y divide-[#E2E5DE]">
                       {assessments.slice(0, 4).map((a) => (
                         <div key={a.id} className="py-3 flex items-baseline justify-between gap-4">
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-[#13201B] truncate">{a.title}</p>
-                            <p className="text-xs text-[#52605A] truncate">{a.studentName} · {a.gradeLabel}</p>
+                            <p className="text-sm font-medium text-kb-ink truncate">{a.title}</p>
+                            <p className="text-xs text-kb-muted truncate">{a.studentName} · {a.gradeLabel}</p>
                           </div>
-                          <span className="font-mono text-sm font-semibold text-[#0F4C3A] tabular-nums shrink-0">
+                          <span className="font-mono text-sm font-semibold text-kb-emerald-text tabular-nums shrink-0">
                             {a.score}/{a.maxScore}
                           </span>
                         </div>
@@ -2247,14 +2249,14 @@ export function PortalView({
               </div>
 
               {isStaff && (
-                <section className="bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-4">
+                <section className="bg-kb-surface border border-kb-border rounded-lg p-6 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h2 className="font-serif text-lg font-semibold text-[#13201B] flex items-center gap-2">
-                        <MessageSquare className="w-4 h-4 text-[#0F4C3A]" />
+                      <h2 className="font-serif text-lg font-semibold text-kb-ink flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4 text-kb-emerald-text" />
                         One-Click WhatsApp Announcements
                       </h2>
-                      <p className="text-xs text-[#52605A] mt-0.5">
+                      <p className="text-xs text-kb-muted mt-0.5">
                         Pick a template to remind parents and learners about classes, exams, or K100/subject fees.
                       </p>
                     </div>
@@ -2269,7 +2271,7 @@ export function PortalView({
                               : `KingsBridge Tuition Center (Monze) Class Reminder: Our next tuition session starts this week. Please log in to your KingsBridge portal to join live or confirm attendance.`,
                           );
                         }}
-                        className="px-3 py-1.5 text-xs font-medium border border-[#E2E5DE] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-medium border border-kb-border rounded-md hover:bg-kb-subtle cursor-pointer"
                       >
                         Class Reminder
                       </button>
@@ -2280,7 +2282,7 @@ export function PortalView({
                             `Friendly Fee Reminder from ${CENTER_CONTACT.founderFullName} (KingsBridge Tuition Center, Monze): Tuition is K100 per subject per month. Pay via MTN MoMo or Airtel Money to ${CENTER_CONTACT.phoneDisplay} and submit your SMS reference in the portal.`,
                           )
                         }
-                        className="px-3 py-1.5 text-xs font-medium border border-[#E2E5DE] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-medium border border-kb-border rounded-md hover:bg-kb-subtle cursor-pointer"
                       >
                         K100 Fee Reminder
                       </button>
@@ -2291,7 +2293,7 @@ export function PortalView({
                             `ECZ & Form 1–6 Exam Prep Notice (KingsBridge Monze): New Biology, Chemistry, Physics, Mathematics & English practice quizzes and printable worksheets are now live inside the app.`,
                           )
                         }
-                        className="px-3 py-1.5 text-xs font-medium border border-[#E2E5DE] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-medium border border-kb-border rounded-md hover:bg-kb-subtle cursor-pointer"
                       >
                         Exam Notice
                       </button>
@@ -2301,7 +2303,7 @@ export function PortalView({
                     rows={3}
                     value={announcementText}
                     onChange={(e) => setAnnouncementText(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-[#F9F9F7] focus:outline-none focus:border-[#0F4C3A]"
+                    className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-canvas focus:outline-none focus:border-kb-emerald-border"
                   />
                   <div className="flex flex-wrap items-center gap-3">
                     <a
@@ -2319,7 +2321,7 @@ export function PortalView({
                         void navigator.clipboard?.writeText(announcementText);
                         notify('Announcement copied to clipboard.');
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       Copy Message
@@ -2333,10 +2335,10 @@ export function PortalView({
           {/* LIVE CLASSROOM TAB */}
           {activeTab === 'classroom' && (
             <div className="space-y-6">
-              <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-5">
+              <div className="bg-kb-surface border border-kb-border rounded-lg p-6 space-y-5">
                 <div className="space-y-1">
-                  <h2 className="font-serif text-xl font-semibold text-[#13201B]">Online Classroom Rooms</h2>
-                  <p className="text-sm text-[#52605A]">
+                  <h2 className="font-serif text-xl font-semibold text-kb-ink">Online Classroom Rooms</h2>
+                  <p className="text-sm text-kb-muted">
                     {isStaff
                       ? 'Choose a subject below to start a live video class right now, or launch any scheduled session below.'
                       : 'You can enter live classrooms for the subjects you have paid for (K100/subject/month). Other subjects stay locked until payment is verified.'}
@@ -2345,33 +2347,33 @@ export function PortalView({
 
                 {isStaff && (
                   isRestrictedTutor && allowedLiveSubjects.length === 0 ? (
-                    <div className="bg-[#FDF8EE] border border-[#9C7125]/30 rounded-lg p-4 text-xs text-[#7A5616]">
+                    <div className="bg-kb-brass-soft border border-[#9C7125]/30 rounded-lg p-4 text-xs text-kb-brass-dark">
                       No subjects are assigned to your tutor account yet. Ask Mr. Lovewell Moonze or Levas Kamwajo to assign your subjects under Directors &amp; Tutors before starting a live class.
                     </div>
                   ) : (
                   <form
                     onSubmit={handleStartLiveVideo}
-                    className="bg-[#F9F9F7] border border-[#E2E5DE] rounded-lg p-4 space-y-3"
+                    className="bg-kb-canvas border border-kb-border rounded-lg p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#13201B] flex items-center gap-1.5">
-                        <Video className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                      <p className="text-xs font-semibold text-kb-ink flex items-center gap-1.5">
+                        <Video className="w-3.5 h-3.5 text-kb-emerald-text" />
                         Start Instant Live Video Class
                       </p>
                       {isRestrictedTutor && (
-                        <span className="text-[11px] text-[#52605A]">Showing only your assigned subjects</span>
+                        <span className="text-[11px] text-kb-muted">Showing only your assigned subjects</span>
                       )}
                     </div>
                     <div className="grid sm:grid-cols-12 gap-3 items-end">
                       <div className="sm:col-span-4 space-y-1">
-                        <label htmlFor="live-subject-select" className="text-[11px] font-semibold text-[#52605A]">
+                        <label htmlFor="live-subject-select" className="text-[11px] font-semibold text-kb-muted">
                           Select Subject *
                         </label>
                         <select
                           id="live-subject-select"
                           value={allowedLiveSubjects.includes(liveSubject) ? liveSubject : allowedLiveSubjects[0]}
                           onChange={(e) => setLiveSubject(e.target.value)}
-                          className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                          className="w-full px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface"
                         >
                           {allowedLiveSubjects.map((subj) => (
                             <option key={subj} value={subj}>
@@ -2381,7 +2383,7 @@ export function PortalView({
                         </select>
                       </div>
                       <div className="sm:col-span-4 space-y-1">
-                        <label htmlFor="live-topic-input" className="text-[11px] font-semibold text-[#52605A]">
+                        <label htmlFor="live-topic-input" className="text-[11px] font-semibold text-kb-muted">
                           Lesson Topic (optional)
                         </label>
                         <input
@@ -2389,18 +2391,18 @@ export function PortalView({
                           value={liveTopic}
                           onChange={(e) => setLiveTopic(e.target.value)}
                           placeholder={`e.g. ${allowedLiveSubjects.includes(liveSubject) ? liveSubject : allowedLiveSubjects[0]} Revision`}
-                          className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                          className="w-full px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface"
                         />
                       </div>
                       <div className="sm:col-span-4 space-y-1">
-                        <label htmlFor="live-provider-select" className="text-[11px] font-semibold text-[#52605A]">
+                        <label htmlFor="live-provider-select" className="text-[11px] font-semibold text-kb-muted">
                           Video Method
                         </label>
                         <select
                           id="live-provider-select"
                           value={liveProvider}
                           onChange={(e) => setLiveProvider(e.target.value as MeetingProvider)}
-                          className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                          className="w-full px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface"
                         >
                           <option value="Jitsi Built-In">Built-In Video (No Login)</option>
                           <option value="Google Meet">Google Meet Link</option>
@@ -2410,7 +2412,7 @@ export function PortalView({
                     </div>
                     {liveProvider !== 'Jitsi Built-In' && (
                       <div className="space-y-1">
-                        <label htmlFor="live-meeting-url" className="text-[11px] font-semibold text-[#52605A]">
+                        <label htmlFor="live-meeting-url" className="text-[11px] font-semibold text-kb-muted">
                           {liveProvider} Invite Link *
                         </label>
                         <input
@@ -2423,12 +2425,12 @@ export function PortalView({
                               ? 'https://meet.google.com/xxx-xxxx-xxx'
                               : 'https://zoom.us/j/...'
                           }
-                          className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                          className="w-full px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface"
                         />
                       </div>
                     )}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <label className="inline-flex items-center gap-2 text-xs text-[#52605A] cursor-pointer">
+                      <label className="inline-flex items-center gap-2 text-xs text-kb-muted cursor-pointer">
                         <input
                           type="checkbox"
                           checked={livePublishSession}
@@ -2457,8 +2459,8 @@ export function PortalView({
                   .map((s) => s.id);
                 if (activeLiveIds.length === 0) return null;
                 return (
-                  <div className="bg-[#FEF3F2] border border-[#B42318]/30 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#912018]">
+                  <div className="bg-kb-danger-soft border border-[#B42318]/30 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-kb-danger-dark">
                       <span className="w-2 h-2 rounded-full bg-[#B42318] animate-pulse shrink-0" />
                       <span>
                         {activeLiveIds.length === 1
@@ -2492,7 +2494,7 @@ export function PortalView({
 
               <div className="grid md:grid-cols-2 gap-4">
                 {visibleSessions.length === 0 ? (
-                  <div className="md:col-span-2 bg-white border border-[#E2E5DE] rounded-lg p-6 text-sm text-[#52605A]">
+                  <div className="md:col-span-2 bg-kb-surface border border-kb-border rounded-lg p-6 text-sm text-kb-muted">
                     {isRestrictedTutor && myAssignedSubjects.length === 0
                       ? 'No subjects are assigned to your tutor account yet. Contact Mr. Lovewell Moonze or Levas Kamwajo to assign your subjects.'
                       : isRestrictedTutor
@@ -2518,12 +2520,12 @@ export function PortalView({
                   return (
                     <div
                       key={sess.id}
-                      className={`bg-white border rounded-lg p-5 space-y-4 ${
+                      className={`bg-kb-surface border rounded-lg p-5 space-y-4 ${
                         sess.status === 'Live'
                           ? 'border-[#B42318]/40'
                           : !isStaff && !allowed
-                            ? 'border-[#E2E5DE] bg-[#F9F9F7]/70'
-                            : 'border-[#E2E5DE]'
+                            ? 'border-kb-border bg-kb-canvas/70'
+                            : 'border-kb-border'
                       }`}
                     >
                       <div className="space-y-1">
@@ -2535,35 +2537,35 @@ export function PortalView({
                                 Live
                               </span>
                             )}
-                            <p className="text-xs text-[#52605A]">
+                            <p className="text-xs text-kb-muted">
                               {sess.subject} · {sess.mode} · {sess.meetingProvider === 'Jitsi Built-In' ? 'Built-In Live' : sess.meetingProvider} · {sess.status}
                             </p>
                           </div>
                           {!isAdmin && isStaff && myAssignedSubjects.length > 0 && assignedToTutor && (
-                            <span className="px-2 py-0.5 text-[11px] font-semibold bg-[#E8F0ED] text-[#0F4C3A] rounded">
+                            <span className="px-2 py-0.5 text-[11px] font-semibold bg-kb-emerald-soft text-kb-emerald-text rounded">
                               Assigned Subject
                             </span>
                           )}
                           {!isStaff && (
                             allowed ? (
-                              <span className="px-2 py-0.5 text-[11px] font-semibold bg-[#E8F0ED] text-[#0F4C3A] rounded">
+                              <span className="px-2 py-0.5 text-[11px] font-semibold bg-kb-emerald-soft text-kb-emerald-text rounded">
                                 Paid &amp; Unlocked
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/25 rounded">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-kb-brass-soft text-kb-brass-text border border-[#9C7125]/25 rounded">
                                 <Lock className="w-3 h-3" />
                                 {lockReason}
                               </span>
                             )
                           )}
                         </div>
-                        <h3 className="font-serif text-lg font-semibold text-[#13201B]">{sess.courseTitle}</h3>
-                        <p className="text-xs text-[#52605A]">
+                        <h3 className="font-serif text-lg font-semibold text-kb-ink">{sess.courseTitle}</h3>
+                        <p className="text-xs text-kb-muted">
                           {sess.tutorName} · {displayDateLabel} ({sess.startTime}–{sess.endTime} CAT)
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E2E5DE]">
-                        <span className="font-mono text-xs text-[#52605A]">Room: {sess.roomId}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-kb-border">
+                        <span className="font-mono text-xs text-kb-muted">Room: {sess.roomId}</span>
                         {isStaff || allowed ? (
                           <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -2572,7 +2574,7 @@ export function PortalView({
                               className={`inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold rounded-md cursor-pointer ${
                                 sess.status === 'Live'
                                   ? 'bg-[#B42318] text-white hover:bg-[#912018]'
-                                  : 'border border-[#0F4C3A] text-[#0F4C3A] hover:bg-[#E8F0ED]'
+                                  : 'border border-kb-emerald-border text-kb-emerald-text hover:bg-kb-emerald-soft'
                               }`}
                             >
                               <Video className="w-3.5 h-3.5" />
@@ -2601,7 +2603,7 @@ export function PortalView({
                                     setActionBusy(false);
                                   }
                                 }}
-                                className="px-3 py-2 text-xs font-semibold border border-[#B42318]/40 text-[#B42318] bg-[#FEF3F2] hover:bg-[#FEE4E2] rounded-md disabled:opacity-60 cursor-pointer"
+                                className="px-3 py-2 text-xs font-semibold border border-[#B42318]/40 text-kb-danger-text bg-kb-danger-soft hover:bg-kb-danger-soft-alt rounded-md disabled:opacity-60 cursor-pointer"
                               >
                                 End Live
                               </button>
@@ -2631,7 +2633,7 @@ export function PortalView({
                                     setActionBusy(false);
                                   }
                                 }}
-                                className="p-2 text-[#B42318] border border-[#B42318]/25 bg-[#FEF3F2] hover:bg-[#FEE4E2] rounded-md disabled:opacity-60 cursor-pointer"
+                                className="p-2 text-kb-danger-text border border-[#B42318]/25 bg-kb-danger-soft hover:bg-kb-danger-soft-alt rounded-md disabled:opacity-60 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -2641,7 +2643,7 @@ export function PortalView({
                           <button
                             type="button"
                             onClick={() => openPayForSubject(sess.subject)}
-                            className="px-4 py-2 text-xs font-semibold border border-[#9C7125]/40 text-[#9C7125] bg-[#FDF8EE] rounded-md hover:bg-[#F9EEDB] cursor-pointer"
+                            className="px-4 py-2 text-xs font-semibold border border-[#9C7125]/40 text-kb-brass-text bg-kb-brass-soft rounded-md hover:bg-kb-brass-soft-hover cursor-pointer"
                           >
                             Pay K100 to Unlock
                           </button>
@@ -2701,13 +2703,13 @@ export function PortalView({
             <div className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="relative max-w-xs w-full">
-                  <Search className="w-4 h-4 text-[#52605A] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-kb-muted absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search learner or course..."
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:border-[#0F4C3A]"
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:border-kb-emerald-border"
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2715,9 +2717,9 @@ export function PortalView({
                     <button
                       type="button"
                       onClick={() => downloadStudentsPdf(filteredStudents)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle whitespace-nowrap cursor-pointer"
                     >
-                      <Download className="w-4 h-4 text-[#0F4C3A]" />
+                      <Download className="w-4 h-4 text-kb-emerald-text" />
                       Download PDF
                     </button>
                   )}
@@ -2739,12 +2741,12 @@ export function PortalView({
               </div>
 
               {stuSuccess && (
-                <div className="bg-[#E8F0ED] border border-[#0F4C3A]/30 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
-                  <p className="text-xs font-semibold text-[#0F4C3A]">{stuSuccess}</p>
+                <div className="bg-kb-emerald-soft border border-kb-emerald-border/30 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-kb-emerald-text">{stuSuccess}</p>
                   <button
                     type="button"
                     onClick={() => setStuSuccess('')}
-                    className="text-xs font-medium text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                    className="text-xs font-medium text-kb-muted hover:text-kb-ink cursor-pointer"
                   >
                     Dismiss
                   </button>
@@ -2752,27 +2754,27 @@ export function PortalView({
               )}
 
               {createdLoginInfo && isAdmin && (
-                <div className="bg-[#E8F0ED] border border-[#0F4C3A]/30 rounded-lg p-5 space-y-3">
+                <div className="bg-kb-emerald-soft border border-kb-emerald-border/30 rounded-lg p-5 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="font-serif text-base font-semibold text-[#13201B]">
+                      <h3 className="font-serif text-base font-semibold text-kb-ink">
                         Portal Login Created for {createdLoginInfo.learnerName}
                       </h3>
-                      <p className="text-xs text-[#52605A]">
+                      <p className="text-xs text-kb-muted">
                         Share these credentials now—for security, the password is not saved anywhere after you close this box.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setCreatedLoginInfo(null)}
-                      className="text-xs font-medium text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                      className="text-xs font-medium text-kb-muted hover:text-kb-ink cursor-pointer"
                     >
                       Hide &amp; Clear
                     </button>
                   </div>
-                  <div className="bg-white border border-[#E2E5DE] rounded-md px-4 py-3 text-xs space-y-1 font-mono text-[#13201B]">
-                    <p><span className="text-[#52605A]">Email:</span> {createdLoginInfo.email}</p>
-                    <p><span className="text-[#52605A]">Temporary Password:</span> {createdLoginInfo.password}</p>
+                  <div className="bg-kb-surface border border-kb-border rounded-md px-4 py-3 text-xs space-y-1 font-mono text-kb-ink">
+                    <p><span className="text-kb-muted">Email:</span> {createdLoginInfo.email}</p>
+                    <p><span className="text-kb-muted">Temporary Password:</span> {createdLoginInfo.password}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <a
@@ -2793,7 +2795,7 @@ export function PortalView({
                         );
                         notify('Login details copied.');
                       }}
-                      className="px-3.5 py-2 text-xs font-medium border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F9F9F7] cursor-pointer"
+                      className="px-3.5 py-2 text-xs font-medium border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-canvas cursor-pointer"
                     >
                       Copy Details
                     </button>
@@ -2802,18 +2804,18 @@ export function PortalView({
               )}
 
               {showStudentForm && isAdmin && (
-                <form noValidate onSubmit={handleCreateStudent} className="bg-white border border-[#E2E5DE] rounded-lg p-6 grid sm:grid-cols-3 gap-4">
-                  <input value={stuName} onChange={(e) => { setStuName(e.target.value); if (stuError) setStuError(''); }} placeholder="Learner full name *" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <select value={stuGrade} onChange={(e) => setStuGrade(e.target.value)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                <form noValidate onSubmit={handleCreateStudent} className="bg-kb-surface border border-kb-border rounded-lg p-6 grid sm:grid-cols-3 gap-4">
+                  <input value={stuName} onChange={(e) => { setStuName(e.target.value); if (stuError) setStuError(''); }} placeholder="Learner full name *" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <select value={stuGrade} onChange={(e) => setStuGrade(e.target.value)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                     {LEARNER_LEVELS.map((lvl) => (
                       <option key={lvl} value={lvl}>{lvl}</option>
                     ))}
                   </select>
-                  <input value={stuCourse} onChange={(e) => setStuCourse(e.target.value)} placeholder="Primary course" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input value={stuParentName} onChange={(e) => { setStuParentName(e.target.value); if (stuError) setStuError(''); }} placeholder="Parent / Guardian name *" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input type="email" value={stuParentEmail} onChange={(e) => { setStuParentEmail(e.target.value); if (stuError) setStuError(''); }} placeholder="Parent email (e.g. parent@gmail.com) *" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input type="number" step="any" min={0} value={stuFee} onChange={(e) => setStuFee(e.target.value)} placeholder="Monthly fee (ZMW / K)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <label className="space-y-1 text-xs text-[#52605A]">
+                  <input value={stuCourse} onChange={(e) => setStuCourse(e.target.value)} placeholder="Primary course" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input value={stuParentName} onChange={(e) => { setStuParentName(e.target.value); if (stuError) setStuError(''); }} placeholder="Parent / Guardian name *" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input type="email" value={stuParentEmail} onChange={(e) => { setStuParentEmail(e.target.value); if (stuError) setStuError(''); }} placeholder="Parent email (e.g. parent@gmail.com) *" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input type="number" step="any" min={0} value={stuFee} onChange={(e) => setStuFee(e.target.value)} placeholder="Monthly fee (ZMW / K)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <label className="space-y-1 text-xs text-kb-muted">
                     <span className="block font-medium">Payment Date (optional)</span>
                     <input
                       type="date"
@@ -2825,16 +2827,16 @@ export function PortalView({
                           setStuExpiryDate(addDaysIso(val, 30));
                         }
                       }}
-                      className="w-full px-3 py-2 text-sm text-[#13201B] border border-[#E2E5DE] rounded-md bg-white"
+                      className="w-full px-3 py-2 text-sm text-kb-ink border border-kb-border rounded-md bg-kb-surface"
                     />
                   </label>
-                  <label className="space-y-1 text-xs text-[#52605A]">
+                  <label className="space-y-1 text-xs text-kb-muted">
                     <span className="block font-medium">Expiry Date (optional)</span>
                     <input
                       type="date"
                       value={stuExpiryDate}
                       onChange={(e) => setStuExpiryDate(e.target.value)}
-                      className="w-full px-3 py-2 text-sm text-[#13201B] border border-[#E2E5DE] rounded-md bg-white"
+                      className="w-full px-3 py-2 text-sm text-kb-ink border border-kb-border rounded-md bg-kb-surface"
                     />
                   </label>
                   <div className="flex items-end">
@@ -2845,20 +2847,20 @@ export function PortalView({
                         setStuPaymentDate(base);
                         setStuExpiryDate(addDaysIso(base, 30));
                       }}
-                      className="w-full px-3 py-2 text-xs font-medium border border-[#0F4C3A] text-[#0F4C3A] rounded-md hover:bg-[#E8F0ED] cursor-pointer"
+                      className="w-full px-3 py-2 text-xs font-medium border border-kb-emerald-border text-kb-emerald-text rounded-md hover:bg-kb-emerald-soft cursor-pointer"
                     >
                       Set Paid Today (+30 Days)
                     </button>
                   </div>
-                  <div className="sm:col-span-3 space-y-2 border-t border-[#E2E5DE] pt-4">
+                  <div className="sm:col-span-3 space-y-2 border-t border-kb-border pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#13201B]">
+                      <p className="text-xs font-semibold text-kb-ink">
                         Paid Subjects (learner can ONLY attend subjects checked below)
                       </p>
                       <button
                         type="button"
                         onClick={() => setStuFee(String(stuPaidSubjects.length * 100))}
-                        className="text-xs font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+                        className="text-xs font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer"
                       >
                         Apply {formatCurrency(stuPaidSubjects.length * 100)}/mo fee ({stuPaidSubjects.length} × K100)
                       </button>
@@ -2873,8 +2875,8 @@ export function PortalView({
                             onClick={() => setStuPaidSubjects((prev) => toggleSubjectInList(prev, subj))}
                             className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer transition-colors ${
                               selected
-                                ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                                : 'bg-white text-[#52605A] border-[#E2E5DE] hover:border-[#0F4C3A]'
+                                ? 'bg-[#0F4C3A] text-white border-kb-emerald-border'
+                                : 'bg-kb-surface text-kb-muted border-kb-border hover:border-kb-emerald-border'
                             }`}
                           >
                             {selected ? '✓ ' : ''}{subj}
@@ -2883,10 +2885,10 @@ export function PortalView({
                       })}
                     </div>
                   </div>
-                  <input value={stuNotes} onChange={(e) => setStuNotes(e.target.value)} placeholder="Learning notes (optional)" className="sm:col-span-3 px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                  <input value={stuNotes} onChange={(e) => setStuNotes(e.target.value)} placeholder="Learning notes (optional)" className="sm:col-span-3 px-3 py-2 text-sm border border-kb-border rounded-md" />
 
-                  <div className="sm:col-span-3 border-t border-[#E2E5DE] pt-4 space-y-3">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#13201B] cursor-pointer">
+                  <div className="sm:col-span-3 border-t border-kb-border pt-4 space-y-3">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-kb-ink cursor-pointer">
                       <input
                         type="checkbox"
                         checked={stuCreateLogin}
@@ -2898,7 +2900,7 @@ export function PortalView({
                       />
                       Also create learner portal login (Email &amp; Password)
                     </label>
-                    <p className="text-[11px] text-[#52605A]">
+                    <p className="text-[11px] text-kb-muted">
                       Optional — leave unchecked if the learner will sign in with Google or shares an existing parent email.
                     </p>
                     {stuCreateLogin && (
@@ -2908,7 +2910,7 @@ export function PortalView({
                           value={stuLoginEmail}
                           onChange={(e) => setStuLoginEmail(e.target.value)}
                           placeholder="Learner email (defaults to parent email)"
-                          className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md"
+                          className="px-3 py-2 text-sm border border-kb-border rounded-md"
                         />
                         <input
                           type="text"
@@ -2917,12 +2919,12 @@ export function PortalView({
                           placeholder="Temporary password (min 8 chars)"
                           minLength={8}
                           required={stuCreateLogin}
-                          className="px-3 py-2 text-sm font-mono border border-[#E2E5DE] rounded-md"
+                          className="px-3 py-2 text-sm font-mono border border-kb-border rounded-md"
                         />
                         <button
                           type="button"
                           onClick={generateTempPassword}
-                          className="px-3 py-2 text-xs font-medium border border-[#0F4C3A] text-[#0F4C3A] rounded-md hover:bg-[#E8F0ED] cursor-pointer"
+                          className="px-3 py-2 text-xs font-medium border border-kb-emerald-border text-kb-emerald-text rounded-md hover:bg-kb-emerald-soft cursor-pointer"
                         >
                           Generate Password
                         </button>
@@ -2931,8 +2933,8 @@ export function PortalView({
                   </div>
 
                   {stuError && (
-                    <div className="sm:col-span-3 p-3.5 rounded-md bg-[#FEF3F2] border border-[#B42318]/25 space-y-2">
-                      <p className="text-xs font-medium text-[#B42318]">{stuError}</p>
+                    <div className="sm:col-span-3 p-3.5 rounded-md bg-kb-danger-soft border border-[#B42318]/25 space-y-2">
+                      <p className="text-xs font-medium text-kb-danger-text">{stuError}</p>
                       {stuCreateLogin && (
                         <button
                           type="button"
@@ -2956,7 +2958,7 @@ export function PortalView({
                         setShowStudentForm(false);
                         setStuError('');
                       }}
-                      className="px-3 py-2 text-xs font-medium text-[#52605A] cursor-pointer"
+                      className="px-3 py-2 text-xs font-medium text-kb-muted cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -2967,9 +2969,9 @@ export function PortalView({
                 </form>
               )}
 
-              <div className="bg-white border border-[#E2E5DE] rounded-lg overflow-x-auto">
+              <div className="bg-kb-surface border border-kb-border rounded-lg overflow-x-auto">
                 <table className="w-full text-sm text-left">
-                  <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
+                  <thead className="bg-kb-canvas border-b border-kb-border text-xs font-medium text-kb-muted">
                     <tr>
                       <th className="px-4 py-3">Learner</th>
                       <th className="px-4 py-3">Grade / Course</th>
@@ -2983,7 +2985,7 @@ export function PortalView({
                   <tbody className="divide-y divide-[#E2E5DE]">
                     {filteredStudents.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-8 text-center text-[#52605A]">
+                        <td colSpan={7} className="px-4 py-8 text-center text-kb-muted">
                           No learner records found.
                         </td>
                       </tr>
@@ -2996,32 +2998,32 @@ export function PortalView({
                         const paidList = getStudentPaidSubjects(s);
                         const statusBadge =
                           info.state === 'disabled' || info.state === 'expired'
-                            ? 'text-[#B42318] bg-[#FEF3F2] border-[#B42318]/20'
+                            ? 'text-kb-danger-text bg-kb-danger-soft border-[#B42318]/20'
                             : info.state === 'soon'
-                              ? 'text-[#9C7125] bg-[#FDF8EE] border-[#9C7125]/25'
+                              ? 'text-kb-brass-text bg-kb-brass-soft border-[#9C7125]/25'
                               : info.state === 'active'
-                                ? 'text-[#0F4C3A] bg-[#E8F0ED] border-[#0F4C3A]/15'
-                                : 'text-[#52605A] bg-[#F9F9F7] border-[#E2E5DE]';
+                                ? 'text-kb-emerald-text bg-kb-emerald-soft border-kb-emerald-border/15'
+                                : 'text-kb-muted bg-kb-canvas border-kb-border';
                         return (
                           <React.Fragment key={s.id}>
-                            <tr className={`hover:bg-[#F9F9F7] ${s.status === 'Disabled' ? 'bg-[#FEF3F2]/40' : ''}`}>
+                            <tr className={`hover:bg-kb-canvas ${s.status === 'Disabled' ? 'bg-kb-danger-soft/40' : ''}`}>
                               <td className="px-4 py-3 whitespace-nowrap">
-                                <div className="font-medium text-[#13201B]">{s.fullName}</div>
-                                <div className="text-[11px] font-mono text-[#52605A]">{s.attendanceRate}% attendance</div>
+                                <div className="font-medium text-kb-ink">{s.fullName}</div>
+                                <div className="text-[11px] font-mono text-kb-muted">{s.attendanceRate}% attendance</div>
                               </td>
                               <td className="px-4 py-3">
-                                <div className="text-xs font-medium text-[#13201B]">{s.primaryCourse}</div>
-                                <div className="text-[11px] text-[#52605A] mb-1">{s.gradeLevel}</div>
+                                <div className="text-xs font-medium text-kb-ink">{s.primaryCourse}</div>
+                                <div className="text-[11px] text-kb-muted mb-1">{s.gradeLevel}</div>
                                 <div className="flex flex-wrap gap-1">
                                   {paidList.length === 0 ? (
-                                    <span className="px-1.5 py-0.5 text-[10px] font-medium bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/25 rounded">
+                                    <span className="px-1.5 py-0.5 text-[10px] font-medium bg-kb-brass-soft text-kb-brass-text border border-[#9C7125]/25 rounded">
                                       No paid subjects
                                     </span>
                                   ) : (
                                     paidList.map((subj) => (
                                       <span
                                         key={subj}
-                                        className="px-1.5 py-0.5 text-[10px] font-medium bg-[#E8F0ED] text-[#0F4C3A] rounded"
+                                        className="px-1.5 py-0.5 text-[10px] font-medium bg-kb-emerald-soft text-kb-emerald-text rounded"
                                       >
                                         {subj}
                                       </span>
@@ -3029,15 +3031,15 @@ export function PortalView({
                                   )}
                                 </div>
                               </td>
-                              <td className="px-4 py-3 text-xs text-[#52605A]">{s.parentName}</td>
+                              <td className="px-4 py-3 text-xs text-kb-muted">{s.parentName}</td>
                               <td className="px-4 py-3 text-right font-mono tabular-nums text-xs">{formatCurrency(s.monthlyFeeDue)}</td>
                               <td className="px-4 py-3 text-xs whitespace-nowrap">
                                 <div className="space-y-0.5">
-                                  <div className="text-[#52605A] font-mono">
-                                    Paid: <span className="text-[#13201B]">{s.paymentDate || '—'}</span>
+                                  <div className="text-kb-muted font-mono">
+                                    Paid: <span className="text-kb-ink">{s.paymentDate || '—'}</span>
                                   </div>
-                                  <div className="text-[#52605A] font-mono">
-                                    Exp: <span className="text-[#13201B]">{s.expiryDate || '—'}</span>
+                                  <div className="text-kb-muted font-mono">
+                                    Exp: <span className="text-kb-ink">{s.expiryDate || '—'}</span>
                                   </div>
                                   <span className={`inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-semibold border rounded ${statusBadge}`}>
                                     {info.label}
@@ -3054,16 +3056,16 @@ export function PortalView({
                                         await onRefresh();
                                         notify('Fee status updated.');
                                       }}
-                                      className="text-xs border border-[#E2E5DE] rounded px-2 py-1 bg-white block"
+                                      className="text-xs border border-kb-border rounded px-2 py-1 bg-kb-surface block"
                                     >
                                       <option value="Paid">Paid</option>
                                       <option value="Pending">Pending</option>
                                       <option value="Overdue">Overdue</option>
                                     </select>
                                   ) : (
-                                    <span className="text-xs font-medium text-[#13201B] block">{s.feeStatus}</span>
+                                    <span className="text-xs font-medium text-kb-ink block">{s.feeStatus}</span>
                                   )}
-                                  <span className={`text-[11px] font-medium block ${s.status === 'Disabled' ? 'text-[#B42318]' : 'text-[#52605A]'}`}>
+                                  <span className={`text-[11px] font-medium block ${s.status === 'Disabled' ? 'text-kb-danger-text' : 'text-kb-muted'}`}>
                                     {s.status}
                                   </span>
                                 </div>
@@ -3085,8 +3087,8 @@ export function PortalView({
                                         onClick={() => handleOpenEditStudent(s)}
                                         className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded cursor-pointer whitespace-nowrap ${
                                           isEditingProfile
-                                            ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                                            : 'border-[#E2E5DE] text-[#13201B] hover:bg-[#F1F2EE]'
+                                            ? 'bg-[#0F4C3A] text-white border-kb-emerald-border'
+                                            : 'border-kb-border text-kb-ink hover:bg-kb-subtle'
                                         }`}
                                       >
                                         <Pencil className="w-3 h-3" />
@@ -3105,7 +3107,7 @@ export function PortalView({
                                             setEditSyncFee(true);
                                           }
                                         }}
-                                        className="px-2 py-1 text-[11px] font-medium border border-[#0F4C3A]/35 text-[#0F4C3A] rounded hover:bg-[#E8F0ED] cursor-pointer whitespace-nowrap"
+                                        className="px-2 py-1 text-[11px] font-medium border border-kb-emerald-border/35 text-kb-emerald-text rounded hover:bg-kb-emerald-soft cursor-pointer whitespace-nowrap"
                                       >
                                         Subjects
                                       </button>
@@ -3122,7 +3124,7 @@ export function PortalView({
                                             setEditExpDate(s.expiryDate || addDaysIso(todayIso(), 30));
                                           }
                                         }}
-                                        className="px-2 py-1 text-[11px] font-medium border border-[#E2E5DE] text-[#13201B] rounded hover:bg-[#F1F2EE] cursor-pointer whitespace-nowrap"
+                                        className="px-2 py-1 text-[11px] font-medium border border-kb-border text-kb-ink rounded hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
                                       >
                                         Dates
                                       </button>
@@ -3132,8 +3134,8 @@ export function PortalView({
                                         onClick={() => void handleToggleStudentDisabled(s)}
                                         className={`px-2 py-1 text-[11px] font-medium border rounded cursor-pointer whitespace-nowrap ${
                                           s.status === 'Disabled'
-                                            ? 'border-[#0F4C3A] text-[#0F4C3A] hover:bg-[#E8F0ED]'
-                                            : 'border-[#B42318]/40 text-[#B42318] hover:bg-[#FEF3F2]'
+                                            ? 'border-kb-emerald-border text-kb-emerald-text hover:bg-kb-emerald-soft'
+                                            : 'border-[#B42318]/40 text-kb-danger-text hover:bg-kb-danger-soft'
                                         }`}
                                       >
                                         {s.status === 'Disabled' ? 'Enable' : 'Disable'}
@@ -3144,7 +3146,7 @@ export function PortalView({
                                     type="button"
                                     title="Printable Report Card"
                                     onClick={() => setReportStudent(s)}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-[#0F4C3A] hover:underline cursor-pointer whitespace-nowrap px-1"
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-kb-emerald-text hover:underline cursor-pointer whitespace-nowrap px-1"
                                   >
                                     <Printer className="w-3.5 h-3.5" />
                                     Report
@@ -3179,7 +3181,7 @@ export function PortalView({
                                           setActionBusy(false);
                                         }
                                       }}
-                                      className="text-[#52605A] hover:text-[#B42318] disabled:opacity-50 p-1 cursor-pointer"
+                                      className="text-kb-muted hover:text-kb-danger-text disabled:opacity-50 p-1 cursor-pointer"
                                     >
                                       <Trash2 className="w-4 h-4" />
                                     </button>
@@ -3188,27 +3190,27 @@ export function PortalView({
                               </td>
                             </tr>
                             {isEditingProfile && isAdmin && (
-                              <tr className="bg-[#F9F9F7]">
+                              <tr className="bg-kb-canvas">
                                 <td colSpan={7} className="px-4 py-4">
                                   <div className="space-y-3">
-                                    <p className="text-xs font-semibold text-[#13201B]">
+                                    <p className="text-xs font-semibold text-kb-ink">
                                       Edit Learner Details — {s.fullName}
                                     </p>
                                     <div className="grid sm:grid-cols-3 gap-3">
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Learner Full Name</span>
                                         <input
                                           value={editStuName}
                                           onChange={(e) => setEditStuName(e.target.value)}
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         />
                                       </label>
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Grade / Level</span>
                                         <select
                                           value={editStuGrade}
                                           onChange={(e) => setEditStuGrade(e.target.value)}
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         >
                                           {!LEARNER_LEVELS.includes(editStuGrade as (typeof LEARNER_LEVELS)[number]) && (
                                             <option value={editStuGrade}>{editStuGrade}</option>
@@ -3218,59 +3220,59 @@ export function PortalView({
                                           ))}
                                         </select>
                                       </label>
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Primary Course</span>
                                         <input
                                           value={editStuCourse}
                                           onChange={(e) => setEditStuCourse(e.target.value)}
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         />
                                       </label>
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Parent / Guardian Name</span>
                                         <input
                                           value={editStuParentName}
                                           onChange={(e) => setEditStuParentName(e.target.value)}
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         />
                                       </label>
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Parent / Learner Email</span>
                                         <input
                                           type="email"
                                           value={editStuParentEmail}
                                           onChange={(e) => setEditStuParentEmail(e.target.value)}
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         />
                                       </label>
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Monthly Fee (K / ZMW)</span>
                                         <input
                                           type="number"
                                           min={0}
                                           value={editStuFee}
                                           onChange={(e) => setEditStuFee(e.target.value)}
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         />
                                       </label>
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Fee Status</span>
                                         <select
                                           value={editStuFeeStatus}
                                           onChange={(e) => setEditStuFeeStatus(e.target.value as FeeStatus)}
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         >
                                           <option value="Paid">Paid</option>
                                           <option value="Pending">Pending</option>
                                           <option value="Overdue">Overdue</option>
                                         </select>
                                       </label>
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Account Status</span>
                                         <select
                                           value={editStuStatus}
                                           onChange={(e) => setEditStuStatus(e.target.value as StudentStatus)}
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         >
                                           <option value="Active">Active</option>
                                           <option value="Trial">Trial</option>
@@ -3278,13 +3280,13 @@ export function PortalView({
                                           <option value="Disabled">Disabled</option>
                                         </select>
                                       </label>
-                                      <label className="space-y-1 text-xs text-[#52605A]">
+                                      <label className="space-y-1 text-xs text-kb-muted">
                                         <span className="block font-medium">Notes / Remarks</span>
                                         <input
                                           value={editStuNotes}
                                           onChange={(e) => setEditStuNotes(e.target.value)}
                                           placeholder="Optional learner notes"
-                                          className="w-full px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                          className="w-full px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                         />
                                       </label>
                                     </div>
@@ -3300,7 +3302,7 @@ export function PortalView({
                                       <button
                                         type="button"
                                         onClick={() => setEditingStudentId(null)}
-                                        className="px-2 py-1.5 text-xs text-[#52605A] cursor-pointer"
+                                        className="px-2 py-1.5 text-xs text-kb-muted cursor-pointer"
                                       >
                                         Cancel
                                       </button>
@@ -3310,13 +3312,13 @@ export function PortalView({
                               </tr>
                             )}
                             {isEditingSubjects && isAdmin && (
-                              <tr className="bg-[#F9F9F7]">
+                              <tr className="bg-kb-canvas">
                                 <td colSpan={7} className="px-4 py-3 space-y-3">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-xs font-semibold text-[#13201B]">
+                                    <span className="text-xs font-semibold text-kb-ink">
                                       Paid Subjects for {s.fullName} (learner can only attend checked subjects)
                                     </span>
-                                    <label className="inline-flex items-center gap-1.5 text-xs text-[#52605A] cursor-pointer">
+                                    <label className="inline-flex items-center gap-1.5 text-xs text-kb-muted cursor-pointer">
                                       <input
                                         type="checkbox"
                                         checked={editSyncFee}
@@ -3336,8 +3338,8 @@ export function PortalView({
                                           onClick={() => setEditSubjects((prev) => toggleSubjectInList(prev, subj))}
                                           className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer ${
                                             selected
-                                              ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                                              : 'bg-white text-[#52605A] border-[#E2E5DE] hover:border-[#0F4C3A]'
+                                              ? 'bg-[#0F4C3A] text-white border-kb-emerald-border'
+                                              : 'bg-kb-surface text-kb-muted border-kb-border hover:border-kb-emerald-border'
                                           }`}
                                         >
                                           {selected ? '✓ ' : ''}{subj}
@@ -3357,7 +3359,7 @@ export function PortalView({
                                     <button
                                       type="button"
                                       onClick={() => setEditingSubjectsId(null)}
-                                      className="px-2 py-1.5 text-xs text-[#52605A] cursor-pointer"
+                                      className="px-2 py-1.5 text-xs text-kb-muted cursor-pointer"
                                     >
                                       Cancel
                                     </button>
@@ -3366,31 +3368,31 @@ export function PortalView({
                               </tr>
                             )}
                             {isEditingDates && isAdmin && (
-                              <tr className="bg-[#F9F9F7]">
+                              <tr className="bg-kb-canvas">
                                 <td colSpan={7} className="px-4 py-3">
                                   <div className="flex flex-wrap items-end gap-3">
-                                    <label className="text-xs text-[#52605A] space-y-1">
+                                    <label className="text-xs text-kb-muted space-y-1">
                                       <span className="block font-medium">Payment Date</span>
                                       <input
                                         type="date"
                                         value={editPayDate}
                                         onChange={(e) => setEditPayDate(e.target.value)}
-                                        className="px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        className="px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                       />
                                     </label>
-                                    <label className="text-xs text-[#52605A] space-y-1">
+                                    <label className="text-xs text-kb-muted space-y-1">
                                       <span className="block font-medium">Expiry Date</span>
                                       <input
                                         type="date"
                                         value={editExpDate}
                                         onChange={(e) => setEditExpDate(e.target.value)}
-                                        className="px-2.5 py-1.5 text-xs text-[#13201B] border border-[#E2E5DE] rounded bg-white"
+                                        className="px-2.5 py-1.5 text-xs text-kb-ink border border-kb-border rounded bg-kb-surface"
                                       />
                                     </label>
                                     <button
                                       type="button"
                                       onClick={() => setEditExpDate(addDaysIso(editPayDate || todayIso(), 30))}
-                                      className="px-2.5 py-1.5 text-xs font-medium border border-[#0F4C3A] text-[#0F4C3A] rounded bg-white hover:bg-[#E8F0ED] cursor-pointer"
+                                      className="px-2.5 py-1.5 text-xs font-medium border border-kb-emerald-border text-kb-emerald-text rounded bg-kb-surface hover:bg-kb-emerald-soft cursor-pointer"
                                     >
                                       +30 Days from Payment
                                     </button>
@@ -3405,7 +3407,7 @@ export function PortalView({
                                     <button
                                       type="button"
                                       onClick={() => setEditingDatesId(null)}
-                                      className="px-2 py-1.5 text-xs text-[#52605A] cursor-pointer"
+                                      className="px-2 py-1.5 text-xs text-kb-muted cursor-pointer"
                                     >
                                       Cancel
                                     </button>
@@ -3428,12 +3430,12 @@ export function PortalView({
             <div className="space-y-8">
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="font-serif text-xl font-semibold text-[#13201B]">Class Sessions</h2>
+                  <h2 className="font-serif text-xl font-semibold text-kb-ink">Class Sessions</h2>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setShowTimetableModal(true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#0F4C3A]/35 text-[#0F4C3A] bg-[#E8F0ED] rounded-md hover:bg-[#DCE8E3] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-kb-emerald-border/35 text-kb-emerald-text bg-kb-emerald-soft rounded-md hover:bg-kb-emerald-soft-hover cursor-pointer whitespace-nowrap"
                     >
                       <Calendar className="w-4 h-4" />
                       Timetable
@@ -3441,9 +3443,9 @@ export function PortalView({
                     <button
                       type="button"
                       onClick={() => downloadTimetablePdf(visibleSessions, visibleCourses)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
                     >
-                      <Download className="w-4 h-4 text-[#0F4C3A]" />
+                      <Download className="w-4 h-4 text-kb-emerald-text" />
                       Download PDF
                     </button>
                     {isStaff && (
@@ -3461,43 +3463,43 @@ export function PortalView({
 
                 {showSessionForm && isStaff && (
                   isRestrictedTutor && allowedLiveSubjects.length === 0 ? (
-                    <div className="bg-[#FDF8EE] border border-[#9C7125]/30 rounded-lg p-4 text-xs text-[#7A5616]">
+                    <div className="bg-kb-brass-soft border border-[#9C7125]/30 rounded-lg p-4 text-xs text-kb-brass-dark">
                       No subjects are assigned to your tutor account yet. Ask an admin to assign your subjects before scheduling classes.
                     </div>
                   ) : (
-                  <form onSubmit={handleCreateSession} className="bg-white border border-[#E2E5DE] rounded-lg p-6 grid sm:grid-cols-3 gap-4">
-                    <input required value={sessTitle} onChange={(e) => setSessTitle(e.target.value)} placeholder="Course title" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <select value={allowedLiveSubjects.includes(sessSubject) ? sessSubject : allowedLiveSubjects[0]} onChange={(e) => setSessSubject(e.target.value)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                  <form onSubmit={handleCreateSession} className="bg-kb-surface border border-kb-border rounded-lg p-6 grid sm:grid-cols-3 gap-4">
+                    <input required value={sessTitle} onChange={(e) => setSessTitle(e.target.value)} placeholder="Course title" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <select value={allowedLiveSubjects.includes(sessSubject) ? sessSubject : allowedLiveSubjects[0]} onChange={(e) => setSessSubject(e.target.value)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                       {allowedLiveSubjects.map((subj) => (
                         <option key={subj} value={subj}>{subj}</option>
                       ))}
                     </select>
-                    <input value={sessTutor} onChange={(e) => setSessTutor(e.target.value)} placeholder="Tutor name" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <input value={sessDate} onChange={(e) => setSessDate(e.target.value)} placeholder="Day / Date (e.g. Friday)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <input value={sessStart} onChange={(e) => setSessStart(e.target.value)} placeholder="Start (16:30)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <input value={sessEnd} onChange={(e) => setSessEnd(e.target.value)} placeholder="End (18:00)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <select value={sessMode} onChange={(e) => setSessMode(e.target.value as ClassFormat)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                    <input value={sessTutor} onChange={(e) => setSessTutor(e.target.value)} placeholder="Tutor name" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <input value={sessDate} onChange={(e) => setSessDate(e.target.value)} placeholder="Day / Date (e.g. Friday)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <input value={sessStart} onChange={(e) => setSessStart(e.target.value)} placeholder="Start (16:30)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <input value={sessEnd} onChange={(e) => setSessEnd(e.target.value)} placeholder="End (18:00)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <select value={sessMode} onChange={(e) => setSessMode(e.target.value as ClassFormat)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                       <option value="Online Live">Online Live</option>
                       <option value="Hybrid">Hybrid</option>
                       <option value="In-Center">In-Center</option>
                     </select>
-                    <select value={sessProvider} onChange={(e) => setSessProvider(e.target.value as MeetingProvider)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                    <select value={sessProvider} onChange={(e) => setSessProvider(e.target.value as MeetingProvider)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                       <option value="Jitsi Built-In">Built-In Live Video</option>
                       <option value="Zoom">Zoom</option>
                       <option value="Google Meet">Google Meet</option>
                     </select>
-                    <input value={sessUrl} onChange={(e) => setSessUrl(e.target.value)} placeholder="Optional Zoom/Meet URL" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                    <input value={sessUrl} onChange={(e) => setSessUrl(e.target.value)} placeholder="Optional Zoom/Meet URL" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
                     <div className="sm:col-span-3 flex justify-end gap-2">
-                      <button type="button" onClick={() => setShowSessionForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
+                      <button type="button" onClick={() => setShowSessionForm(false)} className="px-3 py-2 text-xs text-kb-muted cursor-pointer">Cancel</button>
                       <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">Create Session</button>
                     </div>
                   </form>
                   )
                 )}
 
-                <div className="bg-white border border-[#E2E5DE] rounded-lg divide-y divide-[#E2E5DE]">
+                <div className="bg-kb-surface border border-kb-border rounded-lg divide-y divide-[#E2E5DE]">
                   {visibleSessions.length === 0 ? (
-                    <p className="p-6 text-sm text-[#52605A]">
+                    <p className="p-6 text-sm text-kb-muted">
                       {isRestrictedTutor && myAssignedSubjects.length === 0
                         ? 'No subjects assigned yet — ask an admin to assign your subjects.'
                         : 'No sessions scheduled for your subjects yet.'}
@@ -3511,20 +3513,20 @@ export function PortalView({
                         <div key={sess.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-[#13201B]">{sess.courseTitle}</p>
+                              <p className="text-sm font-semibold text-kb-ink">{sess.courseTitle}</p>
                               {!isAdmin && isStaff && myAssignedSubjects.length > 0 && assignedToTutor && (
-                                <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#E8F0ED] text-[#0F4C3A] rounded">
+                                <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-kb-emerald-soft text-kb-emerald-text rounded">
                                   Assigned
                                 </span>
                               )}
                               {!isStaff && !allowed && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/25 rounded">
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold bg-kb-brass-soft text-kb-brass-text border border-[#9C7125]/25 rounded">
                                   <Lock className="w-2.5 h-2.5" />
                                   {lockReason}
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-[#52605A]">
+                            <p className="text-xs text-kb-muted">
                               {sess.subject} · {sess.dateLabel} · {sess.startTime}–{sess.endTime} CAT · {sess.tutorName} · {sess.mode} · {sess.meetingProvider}
                             </p>
                           </div>
@@ -3536,7 +3538,7 @@ export function PortalView({
                                   await updateSessionStatus(sess.id, e.target.value as SessionStatus);
                                   await onRefresh();
                                 }}
-                                className="text-xs border border-[#E2E5DE] rounded px-2 py-1.5 bg-white"
+                                className="text-xs border border-kb-border rounded px-2 py-1.5 bg-kb-surface"
                               >
                                 <option value="Scheduled">Scheduled</option>
                                 <option value="Live">Live</option>
@@ -3556,7 +3558,7 @@ export function PortalView({
                               <button
                                 type="button"
                                 onClick={() => openPayForSubject(sess.subject)}
-                                className="px-3 py-1.5 text-xs font-semibold border border-[#9C7125]/40 text-[#9C7125] bg-[#FDF8EE] rounded cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-semibold border border-[#9C7125]/40 text-kb-brass-text bg-kb-brass-soft rounded cursor-pointer"
                               >
                                 Pay K100
                               </button>
@@ -3579,7 +3581,7 @@ export function PortalView({
                                     setActionBusy(false);
                                   }
                                 }}
-                                className="p-1.5 text-[#B42318] border border-[#B42318]/25 bg-[#FEF3F2] hover:bg-[#FEE4E2] rounded disabled:opacity-60 cursor-pointer"
+                                className="p-1.5 text-kb-danger-text border border-[#B42318]/25 bg-kb-danger-soft hover:bg-kb-danger-soft-alt rounded disabled:opacity-60 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -3594,8 +3596,8 @@ export function PortalView({
 
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
-                  <h2 className="font-serif text-xl font-semibold text-[#13201B] flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-[#0F4C3A]" />
+                  <h2 className="font-serif text-xl font-semibold text-kb-ink flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-kb-emerald-text" />
                     Programs Catalog
                   </h2>
                   {isAdmin && (
@@ -3616,7 +3618,7 @@ export function PortalView({
                               setActionBusy(false);
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#0F4C3A] text-[#0F4C3A] bg-white rounded-md hover:bg-[#E8F0ED] cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-kb-emerald-border text-kb-emerald-text bg-kb-surface rounded-md hover:bg-kb-emerald-soft cursor-pointer whitespace-nowrap"
                         >
                           Set All to K100
                         </button>
@@ -3624,7 +3626,7 @@ export function PortalView({
                       <button
                         type="button"
                         onClick={() => setShowCourseForm((v) => !v)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md cursor-pointer whitespace-nowrap"
                       >
                         <Plus className="w-4 h-4" />
                         Add Program
@@ -3634,27 +3636,27 @@ export function PortalView({
                 </div>
 
                 {showCourseForm && isAdmin && (
-                  <form onSubmit={handleCreateCourse} className="bg-white border border-[#E2E5DE] rounded-lg p-6 grid sm:grid-cols-3 gap-4">
-                    <input required value={courseTitle} onChange={(e) => setCourseTitle(e.target.value)} placeholder="Program title" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <select value={courseSubject} onChange={(e) => setCourseSubject(e.target.value as SubjectCategory)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                  <form onSubmit={handleCreateCourse} className="bg-kb-surface border border-kb-border rounded-lg p-6 grid sm:grid-cols-3 gap-4">
+                    <input required value={courseTitle} onChange={(e) => setCourseTitle(e.target.value)} placeholder="Program title" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <select value={courseSubject} onChange={(e) => setCourseSubject(e.target.value as SubjectCategory)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                       <option value="Mathematics">Mathematics</option>
                       <option value="Sciences">Sciences</option>
                       <option value="English">English</option>
                       <option value="Exam Prep">Exam Prep</option>
                       <option value="Languages">Languages</option>
                     </select>
-                    <input value={courseLevel} onChange={(e) => setCourseLevel(e.target.value)} placeholder="Level (e.g. Forms 1–6, Grades 10–12 & GCE)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <select value={courseFormat} onChange={(e) => setCourseFormat(e.target.value as ClassFormat)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                    <input value={courseLevel} onChange={(e) => setCourseLevel(e.target.value)} placeholder="Level (e.g. Forms 1–6, Grades 10–12 & GCE)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <select value={courseFormat} onChange={(e) => setCourseFormat(e.target.value as ClassFormat)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                       <option value="Hybrid">Hybrid</option>
                       <option value="Online Live">Online Live</option>
                       <option value="In-Center">In-Center</option>
                     </select>
-                    <input value={courseTutor} onChange={(e) => setCourseTutor(e.target.value)} placeholder="Lead tutor" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <input value={courseSchedule} onChange={(e) => setCourseSchedule(e.target.value)} placeholder="Weekly schedule (CAT)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <input type="number" min={0} value={courseFee} onChange={(e) => setCourseFee(e.target.value)} placeholder="Monthly fee (K / ZMW)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                    <input value={courseDesc} onChange={(e) => setCourseDesc(e.target.value)} placeholder="Short program summary" className="sm:col-span-2 px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                    <input value={courseTutor} onChange={(e) => setCourseTutor(e.target.value)} placeholder="Lead tutor" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <input value={courseSchedule} onChange={(e) => setCourseSchedule(e.target.value)} placeholder="Weekly schedule (CAT)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <input type="number" min={0} value={courseFee} onChange={(e) => setCourseFee(e.target.value)} placeholder="Monthly fee (K / ZMW)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                    <input value={courseDesc} onChange={(e) => setCourseDesc(e.target.value)} placeholder="Short program summary" className="sm:col-span-2 px-3 py-2 text-sm border border-kb-border rounded-md" />
                     <div className="sm:col-span-3 flex justify-end gap-2">
-                      <button type="button" onClick={() => setShowCourseForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
+                      <button type="button" onClick={() => setShowCourseForm(false)} className="px-3 py-2 text-xs text-kb-muted cursor-pointer">Cancel</button>
                       <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">Save Program</button>
                     </div>
                   </form>
@@ -3662,18 +3664,18 @@ export function PortalView({
 
                 <div className="grid md:grid-cols-2 gap-4">
                   {visibleCourses.length === 0 ? (
-                    <p className="md:col-span-2 bg-white border border-[#E2E5DE] rounded-lg p-6 text-sm text-[#52605A]">
+                    <p className="md:col-span-2 bg-kb-surface border border-kb-border rounded-lg p-6 text-sm text-kb-muted">
                       {isRestrictedTutor && myAssignedSubjects.length === 0
                         ? 'No subjects assigned yet — ask Mr. Lovewell Moonze or Levas Kamwajo to assign your subjects.'
                         : 'No programs matched your assigned subjects.'}
                     </p>
                   ) : (
                     visibleCourses.map((c) => (
-                      <div key={c.id} className="bg-white border border-[#E2E5DE] rounded-lg p-5 space-y-2">
-                        <p className="text-xs text-[#52605A]">{c.subject} · {c.level} · {c.format}</p>
-                        <h3 className="font-serif text-lg font-semibold text-[#13201B]">{c.title}</h3>
-                        <p className="text-xs text-[#52605A]">{c.schedule} · {c.tutorName}</p>
-                        <p className="font-mono text-sm font-semibold text-[#13201B] tabular-nums pt-1">{formatCurrency(c.monthlyFee)} / month</p>
+                      <div key={c.id} className="bg-kb-surface border border-kb-border rounded-lg p-5 space-y-2">
+                        <p className="text-xs text-kb-muted">{c.subject} · {c.level} · {c.format}</p>
+                        <h3 className="font-serif text-lg font-semibold text-kb-ink">{c.title}</h3>
+                        <p className="text-xs text-kb-muted">{c.schedule} · {c.tutorName}</p>
+                        <p className="font-mono text-sm font-semibold text-kb-ink tabular-nums pt-1">{formatCurrency(c.monthlyFee)} / month</p>
                       </div>
                     ))
                   )}
@@ -3686,14 +3688,14 @@ export function PortalView({
           {activeTab === 'attendance' && (
             <div className="space-y-6">
               {isStaff && visibleStudents.length > 0 && visibleSessions.length > 0 && (
-                <section className="bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-4">
-                  <h2 className="font-serif text-lg font-semibold text-[#13201B]">Quick Roll Call ({visibleSessions[0].courseTitle})</h2>
+                <section className="bg-kb-surface border border-kb-border rounded-lg p-6 space-y-4">
+                  <h2 className="font-serif text-lg font-semibold text-kb-ink">Quick Roll Call ({visibleSessions[0].courseTitle})</h2>
                   <div className="divide-y divide-[#E2E5DE]">
                     {visibleStudents.map((stu) => (
                       <div key={stu.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <p className="text-sm font-medium text-[#13201B]">{stu.fullName}</p>
-                          <p className="text-xs text-[#52605A]">{stu.gradeLevel} · {stu.primaryCourse}</p>
+                          <p className="text-sm font-medium text-kb-ink">{stu.fullName}</p>
+                          <p className="text-xs text-kb-muted">{stu.gradeLevel} · {stu.primaryCourse}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           {(['Present', 'Late', 'Absent'] as AttendanceStatus[]).map((status) => (
@@ -3702,7 +3704,7 @@ export function PortalView({
                               type="button"
                               disabled={actionBusy}
                               onClick={() => handleMarkAttendance(stu, visibleSessions[0], status)}
-                              className="px-3 py-1 text-xs font-medium border border-[#E2E5DE] rounded hover:bg-[#E8F0ED] hover:text-[#0F4C3A] cursor-pointer"
+                              className="px-3 py-1 text-xs font-medium border border-kb-border rounded hover:bg-kb-emerald-soft hover:text-kb-emerald-text cursor-pointer"
                             >
                               {status}
                             </button>
@@ -3714,20 +3716,20 @@ export function PortalView({
                 </section>
               )}
 
-              <div className="bg-white border border-[#E2E5DE] rounded-lg overflow-x-auto">
-                <div className="px-5 py-3.5 border-b border-[#E2E5DE] flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="font-serif text-base font-semibold text-[#13201B]">Attendance Register</h3>
+              <div className="bg-kb-surface border border-kb-border rounded-lg overflow-x-auto">
+                <div className="px-5 py-3.5 border-b border-kb-border flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-serif text-base font-semibold text-kb-ink">Attendance Register</h3>
                   <button
                     type="button"
                     onClick={() => downloadAttendancePdf(visibleAttendance)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                    <Download className="w-3.5 h-3.5 text-kb-emerald-text" />
                     Download PDF
                   </button>
                 </div>
                 <table className="w-full text-sm text-left">
-                  <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
+                  <thead className="bg-kb-canvas border-b border-kb-border text-xs font-medium text-kb-muted">
                     <tr>
                       <th className="px-4 py-3">Date</th>
                       <th className="px-4 py-3">Learner</th>
@@ -3739,18 +3741,18 @@ export function PortalView({
                   <tbody className="divide-y divide-[#E2E5DE]">
                     {visibleAttendance.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-[#52605A]">
+                        <td colSpan={5} className="px-4 py-8 text-center text-kb-muted">
                           No attendance logs recorded yet. Online classroom check-ins and roll calls appear here.
                         </td>
                       </tr>
                     ) : (
                       visibleAttendance.map((rec) => (
                         <tr key={rec.id}>
-                          <td className="px-4 py-3 font-mono text-xs text-[#52605A]">{rec.dateLabel}</td>
-                          <td className="px-4 py-3 font-medium text-[#13201B]">{rec.studentName}</td>
-                          <td className="px-4 py-3 text-[#52605A]">{rec.courseTitle}</td>
-                          <td className="px-4 py-3 text-[#52605A]">{rec.joinedVia}</td>
-                          <td className="px-4 py-3 font-medium text-[#13201B]">{rec.status}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-kb-muted">{rec.dateLabel}</td>
+                          <td className="px-4 py-3 font-medium text-kb-ink">{rec.studentName}</td>
+                          <td className="px-4 py-3 text-kb-muted">{rec.courseTitle}</td>
+                          <td className="px-4 py-3 text-kb-muted">{rec.joinedVia}</td>
+                          <td className="px-4 py-3 font-medium text-kb-ink">{rec.status}</td>
                         </tr>
                       ))
                     )}
@@ -3770,9 +3772,9 @@ export function PortalView({
                       key={s.id}
                       type="button"
                       onClick={() => setReportStudent(s)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
                     >
-                      <Printer className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                      <Printer className="w-3.5 h-3.5 text-kb-emerald-text" />
                       {s.fullName} Report
                     </button>
                   ))}
@@ -3781,9 +3783,9 @@ export function PortalView({
                   <button
                     type="button"
                     onClick={() => downloadGradesPdf(visibleAssessments)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
                   >
-                    <Download className="w-4 h-4 text-[#0F4C3A]" />
+                    <Download className="w-4 h-4 text-kb-emerald-text" />
                     Download PDF
                   </button>
                   {isStaff && (
@@ -3800,36 +3802,36 @@ export function PortalView({
               </div>
 
               {showGradeForm && isStaff && (
-                <form onSubmit={handleCreateGrade} className="bg-white border border-[#E2E5DE] rounded-lg p-6 grid sm:grid-cols-3 gap-4">
-                  <select value={gradeStudentId} onChange={(e) => setGradeStudentId(e.target.value)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                <form onSubmit={handleCreateGrade} className="bg-kb-surface border border-kb-border rounded-lg p-6 grid sm:grid-cols-3 gap-4">
+                  <select value={gradeStudentId} onChange={(e) => setGradeStudentId(e.target.value)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                     {visibleStudents.map((s) => (
                       <option key={s.id} value={s.id}>{s.fullName}</option>
                     ))}
                   </select>
-                  <input required value={gradeTitle} onChange={(e) => setGradeTitle(e.target.value)} placeholder="Assessment title" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input value={gradeLabel} onChange={(e) => setGradeLabel(e.target.value)} placeholder="ECZ Grade (e.g. 1 – Distinction)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input type="number" min={0} value={gradeScore} onChange={(e) => setGradeScore(e.target.value)} placeholder="Score" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input type="number" min={1} value={gradeMax} onChange={(e) => setGradeMax(e.target.value)} placeholder="Max score" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input value={gradeFeedback} onChange={(e) => setGradeFeedback(e.target.value)} placeholder="Tutor feedback note" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                  <input required value={gradeTitle} onChange={(e) => setGradeTitle(e.target.value)} placeholder="Assessment title" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input value={gradeLabel} onChange={(e) => setGradeLabel(e.target.value)} placeholder="ECZ Grade (e.g. 1 – Distinction)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input type="number" min={0} value={gradeScore} onChange={(e) => setGradeScore(e.target.value)} placeholder="Score" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input type="number" min={1} value={gradeMax} onChange={(e) => setGradeMax(e.target.value)} placeholder="Max score" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input value={gradeFeedback} onChange={(e) => setGradeFeedback(e.target.value)} placeholder="Tutor feedback note" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
                   <div className="sm:col-span-3 flex justify-end gap-2">
-                    <button type="button" onClick={() => setShowGradeForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
+                    <button type="button" onClick={() => setShowGradeForm(false)} className="px-3 py-2 text-xs text-kb-muted cursor-pointer">Cancel</button>
                     <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">Save Grade</button>
                   </div>
                 </form>
               )}
 
-              <div className="bg-white border border-[#E2E5DE] rounded-lg divide-y divide-[#E2E5DE]">
+              <div className="bg-kb-surface border border-kb-border rounded-lg divide-y divide-[#E2E5DE]">
                 {visibleAssessments.length === 0 ? (
-                  <p className="p-6 text-sm text-[#52605A]">No assessment scores logged for your subjects yet.</p>
+                  <p className="p-6 text-sm text-kb-muted">No assessment scores logged for your subjects yet.</p>
                 ) : (
                   visibleAssessments.map((a) => (
                     <div key={a.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="space-y-1">
-                        <p className="text-xs text-[#52605A]">{a.studentName} · {a.courseTitle} · {a.gradeLabel}</p>
-                        <h3 className="text-sm font-semibold text-[#13201B]">{a.title}</h3>
-                        <p className="text-xs text-[#52605A]">{a.feedback}</p>
+                        <p className="text-xs text-kb-muted">{a.studentName} · {a.courseTitle} · {a.gradeLabel}</p>
+                        <h3 className="text-sm font-semibold text-kb-ink">{a.title}</h3>
+                        <p className="text-xs text-kb-muted">{a.feedback}</p>
                       </div>
-                      <div className="font-mono text-lg font-semibold text-[#0F4C3A] tabular-nums shrink-0">
+                      <div className="font-mono text-lg font-semibold text-kb-emerald-text tabular-nums shrink-0">
                         {a.score} / {a.maxScore}
                       </div>
                     </div>
@@ -3843,16 +3845,16 @@ export function PortalView({
           {activeTab === 'fees' && (
             <div className="space-y-6">
               {/* Mobile Money Payment Instructions */}
-              <section className="bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-4">
+              <section className="bg-kb-surface border border-kb-border rounded-lg p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="space-y-1">
-                    <p className="text-xs font-medium text-[#0F4C3A]">Zambia Mobile Money Payments</p>
-                    <h2 className="font-serif text-xl font-semibold text-[#13201B]">
+                    <p className="text-xs font-medium text-kb-emerald-text">Zambia Mobile Money Payments</p>
+                    <h2 className="font-serif text-xl font-semibold text-kb-ink">
                       Pay tuition via MTN MoMo, Airtel Money, or Zamtel Kwacha
                     </h2>
-                    <p className="text-sm text-[#52605A]">
-                      Send fees to <strong className="text-[#13201B]">{CENTER_CONTACT.founderFullName}</strong> on{' '}
-                      <span className="font-mono font-semibold text-[#13201B]">{CENTER_CONTACT.phoneDisplay}</span>{' '}
+                    <p className="text-sm text-kb-muted">
+                      Send fees to <strong className="text-kb-ink">{CENTER_CONTACT.founderFullName}</strong> on{' '}
+                      <span className="font-mono font-semibold text-kb-ink">{CENTER_CONTACT.phoneDisplay}</span>{' '}
                       (KingsBridge Tuition Center — Monze), then submit your transaction ID below to receive an official receipt.
                     </p>
                   </div>
@@ -3865,17 +3867,17 @@ export function PortalView({
                   </button>
                 </div>
 
-                <div className="grid sm:grid-cols-3 gap-4 pt-2 border-t border-[#E2E5DE] text-xs text-[#52605A]">
+                <div className="grid sm:grid-cols-3 gap-4 pt-2 border-t border-kb-border text-xs text-kb-muted">
                   <div>
-                    <p className="font-semibold text-[#13201B]">MTN MoMo (*115#)</p>
+                    <p className="font-semibold text-kb-ink">MTN MoMo (*115#)</p>
                     <p className="mt-1">Send Money → Mobile Number → <span className="font-mono">{CENTER_CONTACT.phoneDisplay}</span> · Reference: Learner&apos;s name</p>
                   </div>
                   <div>
-                    <p className="font-semibold text-[#13201B]">Airtel Money (*115#)</p>
+                    <p className="font-semibold text-kb-ink">Airtel Money (*115#)</p>
                     <p className="mt-1">Send Money → <span className="font-mono">{CENTER_CONTACT.phoneDisplay}</span> · Confirm name: Lovewell Moonze</p>
                   </div>
                   <div>
-                    <p className="font-semibold text-[#13201B]">Confirm on WhatsApp</p>
+                    <p className="font-semibold text-kb-ink">Confirm on WhatsApp</p>
                     <p className="mt-1">
                       <a
                         href={
@@ -3886,7 +3888,7 @@ export function PortalView({
                         }
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-semibold text-[#0F4C3A] underline underline-offset-4"
+                        className="font-semibold text-kb-emerald-text underline underline-offset-4"
                       >
                         {lastPaymentWaUrl ? 'Open Last Proof on WhatsApp' : 'Send Proof via WhatsApp'}
                       </a>
@@ -3896,7 +3898,7 @@ export function PortalView({
               </section>
 
               {showPayForm && (
-                <form onSubmit={handleSubmitPayment} className="bg-white border border-[#E2E5DE] rounded-lg p-6 grid sm:grid-cols-3 gap-4">
+                <form onSubmit={handleSubmitPayment} className="bg-kb-surface border border-kb-border rounded-lg p-6 grid sm:grid-cols-3 gap-4">
                   <select
                     value={payInvoiceId}
                     onChange={(e) => {
@@ -3905,7 +3907,7 @@ export function PortalView({
                       const matched = invoices.find((i) => i.id === nextId);
                       if (matched) setPayAmount(String(matched.amount));
                     }}
-                    className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                    className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface"
                   >
                     {invoices.map((i) => (
                       <option key={i.id} value={i.id}>
@@ -3917,23 +3919,23 @@ export function PortalView({
                   <select
                     value={paySubject}
                     onChange={(e) => setPaySubject(e.target.value)}
-                    className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                    className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface"
                   >
                     <option value="">Subject (optional)</option>
                     {AVAILABLE_SUBJECTS.map((subj) => (
                       <option key={subj} value={subj}>{subj}</option>
                     ))}
                   </select>
-                  <select value={payNetwork} onChange={(e) => setPayNetwork(e.target.value as MobileMoneyNetwork)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                  <select value={payNetwork} onChange={(e) => setPayNetwork(e.target.value as MobileMoneyNetwork)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                     <option value="MTN MoMo">MTN MoMo</option>
                     <option value="Airtel Money">Airtel Money</option>
                     <option value="Zamtel Kwacha">Zamtel Kwacha</option>
                   </select>
-                  <input required value={payPhone} onChange={(e) => setPayPhone(e.target.value)} placeholder="Sender number (+260...)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input required value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="SMS Transaction ID / Ref" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input type="number" min={1} required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder="Amount (K)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                  <input required value={payPhone} onChange={(e) => setPayPhone(e.target.value)} placeholder="Sender number (+260...)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input required value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="SMS Transaction ID / Ref" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input type="number" min={1} required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder="Amount (K)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
                   <div className="sm:col-span-3 flex justify-end gap-2">
-                    <button type="button" onClick={() => setShowPayForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
+                    <button type="button" onClick={() => setShowPayForm(false)} className="px-3 py-2 text-xs text-kb-muted cursor-pointer">Cancel</button>
                     <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">Submit Receipt</button>
                   </div>
                 </form>
@@ -3944,7 +3946,7 @@ export function PortalView({
                   <button
                     type="button"
                     onClick={() => setShowInvoiceForm((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     Issue Invoice
@@ -3953,37 +3955,37 @@ export function PortalView({
               )}
 
               {showInvoiceForm && isAdmin && (
-                <form onSubmit={handleCreateInvoice} className="bg-white border border-[#E2E5DE] rounded-lg p-6 grid sm:grid-cols-4 gap-4">
-                  <select value={invStudentId} onChange={(e) => setInvStudentId(e.target.value)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                <form onSubmit={handleCreateInvoice} className="bg-kb-surface border border-kb-border rounded-lg p-6 grid sm:grid-cols-4 gap-4">
+                  <select value={invStudentId} onChange={(e) => setInvStudentId(e.target.value)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                     {students.map((s) => (
                       <option key={s.id} value={s.id}>{s.fullName}</option>
                     ))}
                   </select>
-                  <input required value={invPeriod} onChange={(e) => setInvPeriod(e.target.value)} placeholder="Term / Month" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input type="number" min={0} value={invAmount} onChange={(e) => setInvAmount(e.target.value)} placeholder="Amount (K / ZMW)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input type="date" value={invDueDate} onChange={(e) => setInvDueDate(e.target.value)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                  <input required value={invPeriod} onChange={(e) => setInvPeriod(e.target.value)} placeholder="Term / Month" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input type="number" min={0} value={invAmount} onChange={(e) => setInvAmount(e.target.value)} placeholder="Amount (K / ZMW)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input type="date" value={invDueDate} onChange={(e) => setInvDueDate(e.target.value)} className="px-3 py-2 text-sm border border-kb-border rounded-md" />
                   <div className="sm:col-span-4 flex justify-end gap-2">
-                    <button type="button" onClick={() => setShowInvoiceForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
+                    <button type="button" onClick={() => setShowInvoiceForm(false)} className="px-3 py-2 text-xs text-kb-muted cursor-pointer">Cancel</button>
                     <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">Create Invoice</button>
                   </div>
                 </form>
               )}
 
               {/* Invoices Table */}
-              <div className="bg-white border border-[#E2E5DE] rounded-lg overflow-x-auto">
-                <div className="px-5 py-3.5 border-b border-[#E2E5DE] flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="font-serif text-base font-semibold text-[#13201B]">Tuition Invoices</h3>
+              <div className="bg-kb-surface border border-kb-border rounded-lg overflow-x-auto">
+                <div className="px-5 py-3.5 border-b border-kb-border flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-serif text-base font-semibold text-kb-ink">Tuition Invoices</h3>
                   <button
                     type="button"
                     onClick={() => downloadInvoicesPdf(invoices)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                    <Download className="w-3.5 h-3.5 text-kb-emerald-text" />
                     Download PDF
                   </button>
                 </div>
                 <table className="w-full text-sm text-left">
-                  <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
+                  <thead className="bg-kb-canvas border-b border-kb-border text-xs font-medium text-kb-muted">
                     <tr>
                       <th className="px-4 py-3">Learner</th>
                       <th className="px-4 py-3">Period</th>
@@ -3995,14 +3997,14 @@ export function PortalView({
                   <tbody className="divide-y divide-[#E2E5DE]">
                     {invoices.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-[#52605A]">No invoices issued yet.</td>
+                        <td colSpan={5} className="px-4 py-8 text-center text-kb-muted">No invoices issued yet.</td>
                       </tr>
                     ) : (
                       invoices.map((inv) => (
                         <tr key={inv.id}>
-                          <td className="px-4 py-3 font-medium text-[#13201B]">{inv.studentName}</td>
-                          <td className="px-4 py-3 text-[#52605A]">{inv.periodLabel}</td>
-                          <td className="px-4 py-3 font-mono text-xs text-[#52605A] tabular-nums">{inv.dueDate}</td>
+                          <td className="px-4 py-3 font-medium text-kb-ink">{inv.studentName}</td>
+                          <td className="px-4 py-3 text-kb-muted">{inv.periodLabel}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-kb-muted tabular-nums">{inv.dueDate}</td>
                           <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">{formatCurrency(inv.amount)}</td>
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2">
@@ -4014,14 +4016,14 @@ export function PortalView({
                                     await onRefresh();
                                     notify('Invoice status updated.');
                                   }}
-                                  className="text-xs border border-[#E2E5DE] rounded px-2 py-1 bg-white"
+                                  className="text-xs border border-kb-border rounded px-2 py-1 bg-kb-surface"
                                 >
                                   <option value="Paid">Paid</option>
                                   <option value="Pending">Pending</option>
                                   <option value="Overdue">Overdue</option>
                                 </select>
                               ) : (
-                                <span className="text-xs font-medium text-[#13201B]">{inv.status}</span>
+                                <span className="text-xs font-medium text-kb-ink">{inv.status}</span>
                               )}
                               {isAdmin && inv.status !== 'Paid' && (
                                 <a
@@ -4030,7 +4032,7 @@ export function PortalView({
                                   )}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-xs font-medium text-[#0F4C3A] hover:underline whitespace-nowrap"
+                                  className="text-xs font-medium text-kb-emerald-text hover:underline whitespace-nowrap"
                                 >
                                   Remind
                                 </a>
@@ -4045,20 +4047,20 @@ export function PortalView({
               </div>
 
               {/* Submitted Mobile Money Receipts */}
-              <div className="bg-white border border-[#E2E5DE] rounded-lg overflow-x-auto">
-                <div className="px-5 py-4 border-b border-[#E2E5DE] flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="font-serif text-base font-semibold text-[#13201B]">Mobile Money Payment Receipts</h3>
+              <div className="bg-kb-surface border border-kb-border rounded-lg overflow-x-auto">
+                <div className="px-5 py-4 border-b border-kb-border flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-serif text-base font-semibold text-kb-ink">Mobile Money Payment Receipts</h3>
                   <button
                     type="button"
                     onClick={() => downloadReceiptsPdf(payments)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                    <Download className="w-3.5 h-3.5 text-kb-emerald-text" />
                     Download PDF
                   </button>
                 </div>
                 <table className="w-full text-sm text-left">
-                  <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
+                  <thead className="bg-kb-canvas border-b border-kb-border text-xs font-medium text-kb-muted">
                     <tr>
                       <th className="px-4 py-3">Receipt No.</th>
                       <th className="px-4 py-3">Learner</th>
@@ -4072,17 +4074,17 @@ export function PortalView({
                   <tbody className="divide-y divide-[#E2E5DE]">
                     {payments.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-6 text-center text-[#52605A] text-xs">
+                        <td colSpan={7} className="px-4 py-6 text-center text-kb-muted text-xs">
                           No Mobile Money references submitted yet.
                         </td>
                       </tr>
                     ) : (
                       payments.map((p) => (
                         <tr key={p.id}>
-                          <td className="px-4 py-3 font-mono text-xs text-[#13201B]">{p.receiptNumber}</td>
-                          <td className="px-4 py-3 font-medium text-[#13201B]">{p.studentName}</td>
-                          <td className="px-4 py-3 text-[#52605A]">{p.network}</td>
-                          <td className="px-4 py-3 font-mono text-xs text-[#52605A]">{p.reference}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-kb-ink">{p.receiptNumber}</td>
+                          <td className="px-4 py-3 font-medium text-kb-ink">{p.studentName}</td>
+                          <td className="px-4 py-3 text-kb-muted">{p.network}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-kb-muted">{p.reference}</td>
                           <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">{formatCurrency(p.amount)}</td>
                           <td className="px-4 py-3">
                             {isAdmin && p.status === 'Submitted' ? (
@@ -4134,7 +4136,7 @@ export function PortalView({
                                       notify('Could not reject payment right now.');
                                     }
                                   }}
-                                  className="px-2 py-1 text-xs border border-[#E2E5DE] text-[#B42318] rounded cursor-pointer"
+                                  className="px-2 py-1 text-xs border border-kb-border text-kb-danger-text rounded cursor-pointer"
                                 >
                                   Reject
                                 </button>
@@ -4143,7 +4145,7 @@ export function PortalView({
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span
                                   className={`text-xs font-medium ${
-                                    p.status === 'Rejected' ? 'text-[#B42318]' : 'text-[#0F4C3A]'
+                                    p.status === 'Rejected' ? 'text-kb-danger-text' : 'text-kb-emerald-text'
                                   }`}
                                 >
                                   {p.status}
@@ -4172,7 +4174,7 @@ export function PortalView({
                                           setActionBusy(false);
                                         }
                                       }}
-                                      className="px-2 py-0.5 text-[10px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/35 rounded hover:bg-[#F9EEDB] cursor-pointer whitespace-nowrap"
+                                      className="px-2 py-0.5 text-[10px] font-semibold bg-kb-brass-soft text-kb-brass-text border border-[#9C7125]/35 rounded hover:bg-kb-brass-soft-hover cursor-pointer whitespace-nowrap"
                                     >
                                       Sync Access
                                     </button>
@@ -4185,7 +4187,7 @@ export function PortalView({
                             <button
                               type="button"
                               onClick={() => setActiveReceipt(p)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-[#0F4C3A] hover:underline cursor-pointer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-kb-emerald-text hover:underline cursor-pointer"
                             >
                               <Printer className="w-3.5 h-3.5" />
                               Print
@@ -4217,19 +4219,19 @@ export function PortalView({
               )}
 
               {showResourceForm && isStaff && (
-                <form onSubmit={handleCreateResource} className="bg-white border border-[#E2E5DE] rounded-lg p-6 grid sm:grid-cols-2 gap-4">
-                  <input required value={resTitle} onChange={(e) => setResTitle(e.target.value)} placeholder="Resource title" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input value={resCourse} onChange={(e) => setResCourse(e.target.value)} placeholder="Course title" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <select value={resKind} onChange={(e) => setResKind(e.target.value as ResourceKind)} className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white">
+                <form onSubmit={handleCreateResource} className="bg-kb-surface border border-kb-border rounded-lg p-6 grid sm:grid-cols-2 gap-4">
+                  <input required value={resTitle} onChange={(e) => setResTitle(e.target.value)} placeholder="Resource title" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input value={resCourse} onChange={(e) => setResCourse(e.target.value)} placeholder="Course title" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <select value={resKind} onChange={(e) => setResKind(e.target.value as ResourceKind)} className="px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface">
                     <option value="Worksheet">Worksheet</option>
                     <option value="Lesson Notes">Lesson Notes</option>
                     <option value="Recording">Recording</option>
                     <option value="Past Paper">Past Paper</option>
                   </select>
-                  <input value={resUrl} onChange={(e) => setResUrl(e.target.value)} placeholder="External URL (optional)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input value={resSummary} onChange={(e) => setResSummary(e.target.value)} placeholder="Short summary" className="sm:col-span-2 px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                  <input value={resUrl} onChange={(e) => setResUrl(e.target.value)} placeholder="External URL (optional)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input value={resSummary} onChange={(e) => setResSummary(e.target.value)} placeholder="Short summary" className="sm:col-span-2 px-3 py-2 text-sm border border-kb-border rounded-md" />
                   <div className="sm:col-span-2 flex justify-end gap-2">
-                    <button type="button" onClick={() => setShowResourceForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
+                    <button type="button" onClick={() => setShowResourceForm(false)} className="px-3 py-2 text-xs text-kb-muted cursor-pointer">Cancel</button>
                     <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">Publish</button>
                   </div>
                 </form>
@@ -4237,20 +4239,20 @@ export function PortalView({
 
               <div className="grid md:grid-cols-2 gap-4">
                 {visibleResources.length === 0 ? (
-                  <p className="text-sm text-[#52605A]">
+                  <p className="text-sm text-kb-muted">
                     {isRestrictedTutor && myAssignedSubjects.length === 0
                       ? 'No subjects assigned yet — ask Mr. Lovewell Moonze or Levas Kamwajo to assign your subjects.'
                       : 'No handouts or recordings published for your subjects yet.'}
                   </p>
                 ) : (
                   visibleResources.map((res) => (
-                    <div key={res.id} className="bg-white border border-[#E2E5DE] rounded-lg p-5 flex items-start justify-between gap-4">
+                    <div key={res.id} className="bg-kb-surface border border-kb-border rounded-lg p-5 flex items-start justify-between gap-4">
                       <div className="space-y-1">
-                        <p className="text-xs text-[#52605A]">{res.kind} · {res.courseTitle}</p>
-                        <h3 className="text-sm font-semibold text-[#13201B]">{res.title}</h3>
-                        <p className="text-xs text-[#52605A] leading-relaxed">{res.summary}</p>
+                        <p className="text-xs text-kb-muted">{res.kind} · {res.courseTitle}</p>
+                        <h3 className="text-sm font-semibold text-kb-ink">{res.title}</h3>
+                        <p className="text-xs text-kb-muted leading-relaxed">{res.summary}</p>
                         {res.url && (
-                          <a href={res.url} target="_blank" rel="noreferrer" className="text-xs font-semibold text-[#0F4C3A] underline underline-offset-4 inline-block pt-1">
+                          <a href={res.url} target="_blank" rel="noreferrer" className="text-xs font-semibold text-kb-emerald-text underline underline-offset-4 inline-block pt-1">
                             Open Resource
                           </a>
                         )}
@@ -4262,7 +4264,7 @@ export function PortalView({
                             await deleteResource(res.id);
                             await onRefresh();
                           }}
-                          className="text-[#52605A] hover:text-[#B42318] p-1 cursor-pointer"
+                          className="text-kb-muted hover:text-kb-danger-text p-1 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -4277,16 +4279,16 @@ export function PortalView({
           {/* TUTOR OVERSIGHT TAB (Directors, Coordinators, HoDs & Senior Tutors with oversight_tutors) */}
           {activeTab === 'oversight' && isStaff && hasPerm('oversight_tutors') && (
             <div className="space-y-6">
-              <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="bg-kb-surface border border-kb-border rounded-lg p-6 flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <h2 className="font-serif text-lg font-semibold text-[#13201B]">
+                  <h2 className="font-serif text-lg font-semibold text-kb-ink">
                     Tutor Work Oversight
                   </h2>
-                  <p className="text-sm text-[#52605A]">
+                  <p className="text-sm text-kb-muted">
                     Monitor classes, attendance logs, assessments, and published resources across all tutors. Available to your position ({roleLabel}).
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#0F4C3A]">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-kb-emerald-text">
                   <span>{sessions.length} classes</span>
                   <span>·</span>
                   <span>{attendance.length} attendance</span>
@@ -4298,11 +4300,11 @@ export function PortalView({
               </div>
 
               {oversightGroups.length === 0 ? (
-                <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 text-sm text-[#52605A]">
+                <div className="bg-kb-surface border border-kb-border rounded-lg p-6 text-sm text-kb-muted">
                   No tutor classes or resources have been logged yet.
                 </div>
               ) : (
-                <div className="bg-white border border-[#E2E5DE] rounded-lg divide-y divide-[#E2E5DE]">
+                <div className="bg-kb-surface border border-kb-border rounded-lg divide-y divide-[#E2E5DE]">
                   {oversightGroups.map((grp) => {
                     const expanded = oversightTutorId === grp.id;
                     return (
@@ -4310,39 +4312,39 @@ export function PortalView({
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-[#13201B]">{grp.name}</p>
-                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-[#E8F0ED] text-[#0F4C3A] rounded">
+                              <p className="text-sm font-semibold text-kb-ink">{grp.name}</p>
+                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-kb-emerald-soft text-kb-emerald-text rounded">
                                 {grp.position}
                               </span>
                             </div>
-                            <p className="text-xs text-[#52605A] font-mono tabular-nums">
+                            <p className="text-xs text-kb-muted font-mono tabular-nums">
                               {grp.sessions.length} classes · {grp.attendance.length} attendance · {grp.assessments.length} grades · {grp.resources.length} resources
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => setOversightTutorId(expanded ? null : grp.id)}
-                            className="px-3 py-1.5 text-xs font-semibold border border-[#0F4C3A] text-[#0F4C3A] rounded hover:bg-[#E8F0ED] cursor-pointer"
+                            className="px-3 py-1.5 text-xs font-semibold border border-kb-emerald-border text-kb-emerald-text rounded hover:bg-kb-emerald-soft cursor-pointer"
                           >
                             {expanded ? 'Hide Details' : 'Inspect Work'}
                           </button>
                         </div>
 
                         {expanded && (
-                          <div className="grid md:grid-cols-3 gap-3 bg-[#F9F9F7] border border-[#E2E5DE] rounded-md p-3 text-xs">
+                          <div className="grid md:grid-cols-3 gap-3 bg-kb-canvas border border-kb-border rounded-md p-3 text-xs">
                             <div className="space-y-2">
-                              <p className="font-semibold text-[#13201B]">Classes ({grp.sessions.length})</p>
+                              <p className="font-semibold text-kb-ink">Classes ({grp.sessions.length})</p>
                               {grp.sessions.length === 0 ? (
-                                <p className="text-[#52605A]">No classes scheduled yet.</p>
+                                <p className="text-kb-muted">No classes scheduled yet.</p>
                               ) : (
                                 grp.sessions.map((s) => (
-                                  <div key={s.id} className="bg-white border border-[#E2E5DE] rounded p-2 space-y-1">
-                                    <p className="font-medium text-[#13201B]">{s.courseTitle}</p>
-                                    <p className="text-[#52605A]">{s.dateLabel} · {s.startTime}–{s.endTime} · {s.status}</p>
+                                  <div key={s.id} className="bg-kb-surface border border-kb-border rounded p-2 space-y-1">
+                                    <p className="font-medium text-kb-ink">{s.courseTitle}</p>
+                                    <p className="text-kb-muted">{s.dateLabel} · {s.startTime}–{s.endTime} · {s.status}</p>
                                     <button
                                       type="button"
                                       onClick={() => onOpenClassroom(s)}
-                                      className="text-[#0F4C3A] font-semibold underline cursor-pointer"
+                                      className="text-kb-emerald-text font-semibold underline cursor-pointer"
                                     >
                                       Join / Monitor Room
                                     </button>
@@ -4351,28 +4353,28 @@ export function PortalView({
                               )}
                             </div>
                             <div className="space-y-2">
-                              <p className="font-semibold text-[#13201B]">Grades Entered ({grp.assessments.length})</p>
+                              <p className="font-semibold text-kb-ink">Grades Entered ({grp.assessments.length})</p>
                               {grp.assessments.length === 0 ? (
-                                <p className="text-[#52605A]">No tutor-linked assessments recorded yet.</p>
+                                <p className="text-kb-muted">No tutor-linked assessments recorded yet.</p>
                               ) : (
                                 grp.assessments.map((a) => (
-                                  <div key={a.id} className="bg-white border border-[#E2E5DE] rounded p-2">
-                                    <p className="font-medium text-[#13201B]">{a.studentName}: {a.score}/{a.maxScore}</p>
-                                    <p className="text-[#52605A]">{a.title} · {a.gradeLabel}</p>
+                                  <div key={a.id} className="bg-kb-surface border border-kb-border rounded p-2">
+                                    <p className="font-medium text-kb-ink">{a.studentName}: {a.score}/{a.maxScore}</p>
+                                    <p className="text-kb-muted">{a.title} · {a.gradeLabel}</p>
                                   </div>
                                 ))
                               )}
                             </div>
                             <div className="space-y-2">
-                              <p className="font-semibold text-[#13201B]">Resources ({grp.resources.length})</p>
+                              <p className="font-semibold text-kb-ink">Resources ({grp.resources.length})</p>
                               {grp.resources.length === 0 ? (
-                                <p className="text-[#52605A]">No resources published yet.</p>
+                                <p className="text-kb-muted">No resources published yet.</p>
                               ) : (
                                 grp.resources.map((r) => (
-                                  <div key={r.id} className="bg-white border border-[#E2E5DE] rounded p-2 flex items-start justify-between gap-2">
+                                  <div key={r.id} className="bg-kb-surface border border-kb-border rounded p-2 flex items-start justify-between gap-2">
                                     <div>
-                                      <p className="font-medium text-[#13201B]">{r.title}</p>
-                                      <p className="text-[#52605A]">{r.kind} · {r.courseTitle}</p>
+                                      <p className="font-medium text-kb-ink">{r.title}</p>
+                                      <p className="text-kb-muted">{r.kind} · {r.courseTitle}</p>
                                     </div>
                                     {isAdmin && (
                                       <button
@@ -4382,7 +4384,7 @@ export function PortalView({
                                           await onRefresh();
                                           notify('Resource removed.');
                                         }}
-                                        className="text-[#52605A] hover:text-[#B42318] p-0.5 cursor-pointer"
+                                        className="text-kb-muted hover:text-kb-danger-text p-0.5 cursor-pointer"
                                         aria-label={`Delete ${r.title}`}
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
@@ -4404,23 +4406,23 @@ export function PortalView({
 
           {/* INQUIRIES TAB (Admin with manage_inquiries) */}
           {activeTab === 'inquiries' && isAdmin && hasPerm('manage_inquiries') && (
-            <div className="bg-white border border-[#E2E5DE] rounded-lg divide-y divide-[#E2E5DE]">
+            <div className="bg-kb-surface border border-kb-border rounded-lg divide-y divide-[#E2E5DE]">
               {inquiries.length === 0 ? (
-                <p className="p-6 text-sm text-[#52605A]">No trial-class inquiries submitted yet.</p>
+                <p className="p-6 text-sm text-kb-muted">No trial-class inquiries submitted yet.</p>
               ) : (
                 inquiries.map((inq) => (
                   <div key={inq.id} className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="space-y-1">
-                      <p className="text-xs text-[#52605A]">
+                      <p className="text-xs text-kb-muted">
                         {inq.gradeLevel} · {inq.subjectInterest} · {inq.preferredMode}
                       </p>
-                      <h3 className="text-sm font-semibold text-[#13201B]">
+                      <h3 className="text-sm font-semibold text-kb-ink">
                         {inq.parentName} (for {inq.studentName})
                       </h3>
-                      <p className="text-xs text-[#52605A]">
+                      <p className="text-xs text-kb-muted">
                         {inq.email}{inq.phone ? ` · ${inq.phone}` : ''}
                       </p>
-                      {inq.message && <p className="text-sm text-[#13201B] pt-1">{inq.message}</p>}
+                      {inq.message && <p className="text-sm text-kb-ink pt-1">{inq.message}</p>}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {inq.phone && (
@@ -4431,7 +4433,7 @@ export function PortalView({
                           )}
                           target="_blank"
                           rel="noreferrer"
-                          className="px-3 py-1.5 text-xs font-semibold border border-[#0F4C3A] text-[#0F4C3A] rounded hover:bg-[#E8F0ED] whitespace-nowrap"
+                          className="px-3 py-1.5 text-xs font-semibold border border-kb-emerald-border text-kb-emerald-text rounded hover:bg-kb-emerald-soft whitespace-nowrap"
                         >
                           WhatsApp
                         </a>
@@ -4443,7 +4445,7 @@ export function PortalView({
                           await onRefresh();
                           notify('Inquiry status updated.');
                         }}
-                        className="text-xs border border-[#E2E5DE] rounded px-2.5 py-1.5 bg-white"
+                        className="text-xs border border-kb-border rounded px-2.5 py-1.5 bg-kb-surface"
                       >
                         <option value="New">New</option>
                         <option value="Contacted">Contacted</option>
@@ -4461,21 +4463,21 @@ export function PortalView({
           {activeTab === 'tutors' && isAdmin && hasPerm('manage_staff') && (
             <div className="space-y-6">
               {/* Quick Positions & Roles Guide */}
-              <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-4">
+              <div className="bg-kb-surface border border-kb-border rounded-lg p-6 space-y-4">
                 <div>
-                  <h2 className="font-serif text-lg font-semibold text-[#13201B]">
+                  <h2 className="font-serif text-lg font-semibold text-kb-ink">
                     Positions &amp; Roles Directory
                   </h2>
-                  <p className="text-sm text-[#52605A]">
+                  <p className="text-sm text-kb-muted">
                     Select a leadership or tutor position below to add someone with that title and pre-filled role permissions—or customize the title and permissions inside the form.
                   </p>
                 </div>
                 <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-3">
                   {ADMIN_POSITION_PRESETS.slice(0, 4).map((preset) => (
-                    <div key={preset.title} className="bg-[#F9F9F7] border border-[#E2E5DE] rounded-md p-3 flex flex-col justify-between gap-2">
+                    <div key={preset.title} className="bg-kb-canvas border border-kb-border rounded-md p-3 flex flex-col justify-between gap-2">
                       <div className="space-y-1">
-                        <p className="text-xs font-semibold text-[#0F4C3A]">{preset.title}</p>
-                        <p className="text-[11px] text-[#52605A] leading-relaxed">{preset.summary}</p>
+                        <p className="text-xs font-semibold text-kb-emerald-text">{preset.title}</p>
+                        <p className="text-[11px] text-kb-muted leading-relaxed">{preset.summary}</p>
                       </div>
                       <button
                         type="button"
@@ -4484,7 +4486,7 @@ export function PortalView({
                           setShowAdminForm(true);
                           setShowTutorForm(false);
                         }}
-                        className="self-start text-[11px] font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+                        className="self-start text-[11px] font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer"
                       >
                         + Add {preset.title}
                       </button>
@@ -4493,10 +4495,10 @@ export function PortalView({
                 </div>
                 <div className="grid sm:grid-cols-3 gap-3 pt-1">
                   {ADMIN_POSITION_PRESETS.slice(4).map((preset) => (
-                    <div key={preset.title} className="bg-[#F9F9F7] border border-[#E2E5DE] rounded-md p-3 flex flex-col justify-between gap-2">
+                    <div key={preset.title} className="bg-kb-canvas border border-kb-border rounded-md p-3 flex flex-col justify-between gap-2">
                       <div className="space-y-1">
-                        <p className="text-xs font-semibold text-[#13201B]">{preset.title}</p>
-                        <p className="text-[11px] text-[#52605A] leading-relaxed">{preset.summary}</p>
+                        <p className="text-xs font-semibold text-kb-ink">{preset.title}</p>
+                        <p className="text-[11px] text-kb-muted leading-relaxed">{preset.summary}</p>
                       </div>
                       <button
                         type="button"
@@ -4505,7 +4507,7 @@ export function PortalView({
                           setShowAdminForm(true);
                           setShowTutorForm(false);
                         }}
-                        className="self-start text-[11px] font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+                        className="self-start text-[11px] font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer"
                       >
                         + Add {preset.title}
                       </button>
@@ -4516,13 +4518,13 @@ export function PortalView({
 
               {/* Directors & Administrators Section */}
               <div className="space-y-4">
-                <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="bg-kb-surface border border-kb-border rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <h2 className="font-serif text-lg font-semibold text-[#13201B] flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-[#0F4C3A]" />
+                    <h2 className="font-serif text-lg font-semibold text-kb-ink flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-kb-emerald-text" />
                       Directors, Admins &amp; Leadership Roles
                     </h2>
-                    <p className="text-sm text-[#52605A]">
+                    <p className="text-sm text-kb-muted">
                       Add a Director, Deputy Director, Academic Coordinator, Head of Department, Bursar, Registrar, or custom position—with customizable roles and optional Email &amp; Password login.
                     </p>
                   </div>
@@ -4537,29 +4539,29 @@ export function PortalView({
                 </div>
 
                 {createdAdminLoginInfo && (
-                  <div className="bg-[#E8F0ED] border border-[#0F4C3A]/30 rounded-lg p-5 space-y-3">
+                  <div className="bg-kb-emerald-soft border border-kb-emerald-border/30 rounded-lg p-5 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <h3 className="font-serif text-base font-semibold text-[#13201B]">
+                        <h3 className="font-serif text-base font-semibold text-kb-ink">
                           {createdAdminLoginInfo.position} Login Created for {createdAdminLoginInfo.fullName}
                         </h3>
-                        <p className="text-xs text-[#52605A]">
+                        <p className="text-xs text-kb-muted">
                           Share these credentials now—for security, the password is not saved anywhere after you close this box.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setCreatedAdminLoginInfo(null)}
-                        className="text-xs font-medium text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                        className="text-xs font-medium text-kb-muted hover:text-kb-ink cursor-pointer"
                       >
                         Hide &amp; Clear
                       </button>
                     </div>
-                    <div className="bg-white border border-[#E2E5DE] rounded-md px-4 py-3 text-xs space-y-1 font-mono text-[#13201B]">
-                      <p><span className="text-[#52605A]">Position:</span> {createdAdminLoginInfo.position}</p>
-                      <p><span className="text-[#52605A]">Email:</span> {createdAdminLoginInfo.email}</p>
-                      <p><span className="text-[#52605A]">Temporary Password:</span> {createdAdminLoginInfo.password}</p>
-                      <p><span className="text-[#52605A]">Roles:</span> {createdAdminLoginInfo.roles}</p>
+                    <div className="bg-kb-surface border border-kb-border rounded-md px-4 py-3 text-xs space-y-1 font-mono text-kb-ink">
+                      <p><span className="text-kb-muted">Position:</span> {createdAdminLoginInfo.position}</p>
+                      <p><span className="text-kb-muted">Email:</span> {createdAdminLoginInfo.email}</p>
+                      <p><span className="text-kb-muted">Temporary Password:</span> {createdAdminLoginInfo.password}</p>
+                      <p><span className="text-kb-muted">Roles:</span> {createdAdminLoginInfo.roles}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <a
@@ -4580,7 +4582,7 @@ export function PortalView({
                           );
                           notify('Login details copied.');
                         }}
-                        className="px-3.5 py-2 text-xs font-medium border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F9F9F7] cursor-pointer"
+                        className="px-3.5 py-2 text-xs font-medium border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-canvas cursor-pointer"
                       >
                         Copy Details
                       </button>
@@ -4589,16 +4591,16 @@ export function PortalView({
                 )}
 
                 {showAdminForm && (
-                  <form onSubmit={handleInviteAdmin} className="bg-white border border-[#E2E5DE] rounded-lg p-6 space-y-4">
+                  <form onSubmit={handleInviteAdmin} className="bg-kb-surface border border-kb-border rounded-lg p-6 space-y-4">
                     <div className="grid sm:grid-cols-2 gap-4">
-                      <input required value={adminName} onChange={(e) => setAdminName(e.target.value)} placeholder="Full name *" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                      <input required type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="Email address *" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                      <input required value={adminName} onChange={(e) => setAdminName(e.target.value)} placeholder="Full name *" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                      <input required type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="Email address *" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
                       <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-[#52605A]">Position *</label>
+                        <label className="text-[11px] font-semibold text-kb-muted">Position *</label>
                         <select
                           value={adminPositionPreset}
                           onChange={(e) => handleSelectAdminPreset(e.target.value)}
-                          className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                          className="w-full px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface"
                         >
                           {ADMIN_POSITION_PRESETS.map((preset) => (
                             <option key={preset.title} value={preset.title}>
@@ -4610,28 +4612,28 @@ export function PortalView({
                       </div>
                       {adminPositionPreset === 'Custom' ? (
                         <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-[#52605A]">Custom Position Title *</label>
+                          <label className="text-[11px] font-semibold text-kb-muted">Custom Position Title *</label>
                           <input
                             required
                             value={adminCustomPosition}
                             onChange={(e) => setAdminCustomPosition(e.target.value)}
                             placeholder="e.g. Operations Manager, Exam Officer"
-                            className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md"
+                            className="w-full px-3 py-2 text-sm border border-kb-border rounded-md"
                           />
                         </div>
                       ) : (
                         <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-[#52605A]">Phone (+260...)</label>
-                          <input value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} placeholder="Phone (+260...)" className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                          <label className="text-[11px] font-semibold text-kb-muted">Phone (+260...)</label>
+                          <input value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} placeholder="Phone (+260...)" className="w-full px-3 py-2 text-sm border border-kb-border rounded-md" />
                         </div>
                       )}
                       {adminPositionPreset === 'Custom' && (
-                        <input value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} placeholder="Phone (+260...)" className="sm:col-span-2 px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                        <input value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} placeholder="Phone (+260...)" className="sm:col-span-2 px-3 py-2 text-sm border border-kb-border rounded-md" />
                       )}
                     </div>
 
-                    <div className="border-t border-[#E2E5DE] pt-3 space-y-2">
-                      <p className="text-xs font-semibold text-[#13201B]">Assign Role &amp; Responsibilities</p>
+                    <div className="border-t border-kb-border pt-3 space-y-2">
+                      <p className="text-xs font-semibold text-kb-ink">Assign Role &amp; Responsibilities</p>
                       <div className="grid sm:grid-cols-2 gap-2">
                         {STAFF_PERMISSION_OPTIONS.map((perm) => {
                           const checked = adminPermissions.includes(perm.id);
@@ -4640,8 +4642,8 @@ export function PortalView({
                               key={perm.id}
                               className={`flex items-start gap-2.5 p-2.5 rounded-md border text-xs cursor-pointer transition-colors ${
                                 checked
-                                  ? 'bg-[#E8F0ED] border-[#0F4C3A]/35 text-[#13201B]'
-                                  : 'bg-[#F9F9F7] border-[#E2E5DE] text-[#52605A]'
+                                  ? 'bg-kb-emerald-soft border-kb-emerald-border/35 text-kb-ink'
+                                  : 'bg-kb-canvas border-kb-border text-kb-muted'
                               }`}
                             >
                               <input
@@ -4652,7 +4654,7 @@ export function PortalView({
                               />
                               <span>
                                 <span className="font-semibold block">{perm.label}</span>
-                                <span className="text-[11px] text-[#52605A]">{perm.description}</span>
+                                <span className="text-[11px] text-kb-muted">{perm.description}</span>
                               </span>
                             </label>
                           );
@@ -4660,8 +4662,8 @@ export function PortalView({
                       </div>
                     </div>
 
-                    <div className="border-t border-[#E2E5DE] pt-3 space-y-3">
-                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#13201B] cursor-pointer">
+                    <div className="border-t border-kb-border pt-3 space-y-3">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-kb-ink cursor-pointer">
                         <input
                           type="checkbox"
                           checked={adminCreateLogin}
@@ -4679,25 +4681,25 @@ export function PortalView({
                             placeholder="Temporary password (min 8 chars)"
                             minLength={8}
                             required={adminCreateLogin}
-                            className="sm:col-span-2 px-3 py-2 text-sm font-mono border border-[#E2E5DE] rounded-md"
+                            className="sm:col-span-2 px-3 py-2 text-sm font-mono border border-kb-border rounded-md"
                           />
                           <button
                             type="button"
                             onClick={generateAdminTempPassword}
-                            className="px-3 py-2 text-xs font-medium border border-[#0F4C3A] text-[#0F4C3A] rounded-md hover:bg-[#E8F0ED] cursor-pointer"
+                            className="px-3 py-2 text-xs font-medium border border-kb-emerald-border text-kb-emerald-text rounded-md hover:bg-kb-emerald-soft cursor-pointer"
                           >
                             Generate Password
                           </button>
                         </div>
                       ) : (
-                        <p className="text-xs text-[#52605A]">
+                        <p className="text-xs text-kb-muted">
                           Leave unchecked if this person will sign in with their verified Google account.
                         </p>
                       )}
                     </div>
 
                     <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setShowAdminForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
+                      <button type="button" onClick={() => setShowAdminForm(false)} className="px-3 py-2 text-xs text-kb-muted cursor-pointer">Cancel</button>
                       <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">
                         {actionBusy
                           ? 'Saving...'
@@ -4709,37 +4711,37 @@ export function PortalView({
                   </form>
                 )}
 
-                <div className="bg-white border border-[#E2E5DE] rounded-lg divide-y divide-[#E2E5DE]">
-                  <div className="px-5 py-3 bg-[#F9F9F7] border-b border-[#E2E5DE]">
-                    <h3 className="text-xs font-semibold text-[#52605A]">Authorized Directors &amp; Leadership Team</h3>
+                <div className="bg-kb-surface border border-kb-border rounded-lg divide-y divide-[#E2E5DE]">
+                  <div className="px-5 py-3 bg-kb-canvas border-b border-kb-border">
+                    <h3 className="text-xs font-semibold text-kb-muted">Authorized Directors &amp; Leadership Team</h3>
                   </div>
                   <div className="p-4 flex flex-wrap items-center justify-between gap-4">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-[#13201B]">{CENTER_CONTACT.founderFullName}</p>
+                        <p className="text-sm font-semibold text-kb-ink">{CENTER_CONTACT.founderFullName}</p>
                         <span className="px-2 py-0.5 text-[10px] font-semibold bg-[#0F4C3A] text-white rounded">
                           Director / Super Admin
                         </span>
                       </div>
-                      <p className="text-xs text-[#52605A]">
+                      <p className="text-xs text-kb-muted">
                         {DIRECTOR_EMAIL} · {CENTER_CONTACT.phoneDisplay} · Full Super Admin access to every tutor&apos;s work, staff, learners, billing &amp; website
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-[#0F4C3A]">Super Admin</span>
+                    <span className="text-xs font-semibold text-kb-emerald-text">Super Admin</span>
                   </div>
                   <div className="p-4 flex flex-wrap items-center justify-between gap-4">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-[#13201B]">Levas Kamwajo</p>
+                        <p className="text-sm font-semibold text-kb-ink">Levas Kamwajo</p>
                         <span className="px-2 py-0.5 text-[10px] font-semibold bg-[#0F4C3A] text-white rounded">
                           Super Admin / Developer
                         </span>
                       </div>
-                      <p className="text-xs text-[#52605A]">
+                      <p className="text-xs text-kb-muted">
                         {ADMIN_EMAIL} · Full Super Admin access to every tutor&apos;s work, staff, learners, billing &amp; website
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-[#0F4C3A]">Super Admin</span>
+                    <span className="text-xs font-semibold text-kb-emerald-text">Super Admin</span>
                   </div>
                   {adminInvites.map((a) => {
                     const isEditingAdmin = editingAdminRoleId === a.id;
@@ -4750,23 +4752,23 @@ export function PortalView({
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-[#13201B]">{a.fullName}</p>
-                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-[#E8F0ED] text-[#0F4C3A] border border-[#0F4C3A]/15 rounded">
+                              <p className="text-sm font-semibold text-kb-ink">{a.fullName}</p>
+                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-kb-emerald-soft text-kb-emerald-text border border-kb-emerald-border/15 rounded">
                                 {posLabel}
                               </span>
-                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#E2E5DE] bg-[#F9F9F7] text-[#52605A] rounded">
+                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-kb-border bg-kb-canvas text-kb-muted rounded">
                                 {a.linkedUid ? 'Password Login' : 'Google Sign-In'}
                               </span>
                             </div>
-                            <p className="text-xs text-[#52605A]">
+                            <p className="text-xs text-kb-muted">
                               {a.email}{a.phone ? ` · ${a.phone}` : ''}
                             </p>
                             <div className="flex flex-wrap gap-1 pt-0.5">
                               {roleIds.length === 0 ? (
-                                <span className="text-[10px] text-[#9C7125]">No specific role permissions checked</span>
+                                <span className="text-[10px] text-kb-brass-text">No specific role permissions checked</span>
                               ) : (
                                 roleIds.map((permId) => (
-                                  <span key={permId} className="px-1.5 py-0.5 text-[10px] font-medium bg-[#F9F9F7] border border-[#E2E5DE] text-[#52605A] rounded">
+                                  <span key={permId} className="px-1.5 py-0.5 text-[10px] font-medium bg-kb-canvas border border-kb-border text-kb-muted rounded">
                                     {getPermissionLabel(permId)}
                                   </span>
                                 ))
@@ -4785,11 +4787,11 @@ export function PortalView({
                                   setEditAdminPermissions([...roleIds]);
                                 }
                               }}
-                              className="px-2.5 py-1 text-xs font-medium border border-[#0F4C3A]/35 text-[#0F4C3A] rounded hover:bg-[#E8F0ED] cursor-pointer whitespace-nowrap"
+                              className="px-2.5 py-1 text-xs font-medium border border-kb-emerald-border/35 text-kb-emerald-text rounded hover:bg-kb-emerald-soft cursor-pointer whitespace-nowrap"
                             >
                               {isEditingAdmin ? 'Close' : 'Edit Position & Roles'}
                             </button>
-                            <span className="text-xs font-medium text-[#0F4C3A]">{a.status}</span>
+                            <span className="text-xs font-medium text-kb-emerald-text">{a.status}</span>
                             <button
                               type="button"
                               aria-label={`Remove ${a.fullName}`}
@@ -4798,7 +4800,7 @@ export function PortalView({
                                 await onRefresh();
                                 notify(`${posLabel} removed.`);
                               }}
-                              className="text-[#52605A] hover:text-[#B42318] p-1 cursor-pointer"
+                              className="text-kb-muted hover:text-kb-danger-text p-1 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -4806,15 +4808,15 @@ export function PortalView({
                         </div>
 
                         {isEditingAdmin && (
-                          <div className="bg-[#F9F9F7] border border-[#E2E5DE] rounded-md p-3 space-y-3">
+                          <div className="bg-kb-canvas border border-kb-border rounded-md p-3 space-y-3">
                             <div className="grid sm:grid-cols-2 gap-3">
                               <div className="space-y-1">
-                                <label className="text-[11px] font-semibold text-[#52605A]">Position Title</label>
+                                <label className="text-[11px] font-semibold text-kb-muted">Position Title</label>
                                 <input
                                   value={editAdminPosition}
                                   onChange={(e) => setEditAdminPosition(e.target.value)}
                                   placeholder="e.g. Director, Deputy Director, Bursar"
-                                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#E2E5DE] rounded"
+                                  className="w-full px-2.5 py-1.5 text-xs bg-kb-surface border border-kb-border rounded"
                                 />
                               </div>
                               <div className="flex flex-wrap items-end gap-1">
@@ -4826,7 +4828,7 @@ export function PortalView({
                                       setEditAdminPosition(p.title);
                                       setEditAdminPermissions([...p.defaultPermissions]);
                                     }}
-                                    className="px-2 py-1 text-[10px] font-medium border border-[#E2E5DE] bg-white rounded hover:border-[#0F4C3A] cursor-pointer"
+                                    className="px-2 py-1 text-[10px] font-medium border border-kb-border bg-kb-surface rounded hover:border-kb-emerald-border cursor-pointer"
                                   >
                                     {p.title}
                                   </button>
@@ -4839,7 +4841,7 @@ export function PortalView({
                                 return (
                                   <label
                                     key={perm.id}
-                                    className="flex items-center gap-2 text-xs text-[#13201B] cursor-pointer"
+                                    className="flex items-center gap-2 text-xs text-kb-ink cursor-pointer"
                                   >
                                     <input
                                       type="checkbox"
@@ -4866,7 +4868,7 @@ export function PortalView({
                               <button
                                 type="button"
                                 onClick={() => setEditingAdminRoleId(null)}
-                                className="px-2 py-1.5 text-xs text-[#52605A] cursor-pointer"
+                                className="px-2 py-1.5 text-xs text-kb-muted cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -4880,10 +4882,10 @@ export function PortalView({
               </div>
 
               {/* Tutors Section */}
-              <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="bg-kb-surface border border-kb-border rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <h2 className="font-serif text-lg font-semibold text-[#13201B]">Tutor Accounts &amp; Logins</h2>
-                  <p className="text-sm text-[#52605A]">
+                  <h2 className="font-serif text-lg font-semibold text-kb-ink">Tutor Accounts &amp; Logins</h2>
+                  <p className="text-sm text-kb-muted">
                     Add a tutor with a position (Subject Tutor, Senior Tutor, Head of Department, etc.), role responsibilities, assigned subjects, and Email &amp; Password login. The Director / Admin can access every tutor&apos;s work.
                   </p>
                 </div>
@@ -4898,28 +4900,28 @@ export function PortalView({
               </div>
 
               {createdTutorLoginInfo && (
-                <div className="bg-[#E8F0ED] border border-[#0F4C3A]/30 rounded-lg p-5 space-y-3">
+                <div className="bg-kb-emerald-soft border border-kb-emerald-border/30 rounded-lg p-5 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="font-serif text-base font-semibold text-[#13201B]">
+                      <h3 className="font-serif text-base font-semibold text-kb-ink">
                         Tutor Login Created for {createdTutorLoginInfo.tutorName}
                       </h3>
-                      <p className="text-xs text-[#52605A]">
+                      <p className="text-xs text-kb-muted">
                         Share these credentials now—for security, the password is not saved anywhere after you close this box.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setCreatedTutorLoginInfo(null)}
-                      className="text-xs font-medium text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                      className="text-xs font-medium text-kb-muted hover:text-kb-ink cursor-pointer"
                     >
                       Hide &amp; Clear
                     </button>
                   </div>
-                  <div className="bg-white border border-[#E2E5DE] rounded-md px-4 py-3 text-xs space-y-1 font-mono text-[#13201B]">
-                    <p><span className="text-[#52605A]">Email:</span> {createdTutorLoginInfo.email}</p>
-                    <p><span className="text-[#52605A]">Temporary Password:</span> {createdTutorLoginInfo.password}</p>
-                    <p><span className="text-[#52605A]">Assigned Subjects:</span> {createdTutorLoginInfo.subjects}</p>
+                  <div className="bg-kb-surface border border-kb-border rounded-md px-4 py-3 text-xs space-y-1 font-mono text-kb-ink">
+                    <p><span className="text-kb-muted">Email:</span> {createdTutorLoginInfo.email}</p>
+                    <p><span className="text-kb-muted">Temporary Password:</span> {createdTutorLoginInfo.password}</p>
+                    <p><span className="text-kb-muted">Assigned Subjects:</span> {createdTutorLoginInfo.subjects}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <a
@@ -4940,7 +4942,7 @@ export function PortalView({
                         );
                         notify('Tutor login details copied.');
                       }}
-                      className="px-3.5 py-2 text-xs font-medium border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F9F9F7] cursor-pointer"
+                      className="px-3.5 py-2 text-xs font-medium border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-canvas cursor-pointer"
                     >
                       Copy Details
                     </button>
@@ -4949,15 +4951,15 @@ export function PortalView({
               )}
 
               {showTutorForm && (
-                <form onSubmit={handleInviteTutor} className="bg-white border border-[#E2E5DE] rounded-lg p-6 grid sm:grid-cols-2 gap-4">
-                  <input required value={tutorName} onChange={(e) => setTutorName(e.target.value)} placeholder="Tutor full name *" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input required type="email" value={tutorEmail} onChange={(e) => setTutorEmail(e.target.value)} placeholder="Tutor email *" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                <form onSubmit={handleInviteTutor} className="bg-kb-surface border border-kb-border rounded-lg p-6 grid sm:grid-cols-2 gap-4">
+                  <input required value={tutorName} onChange={(e) => setTutorName(e.target.value)} placeholder="Tutor full name *" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input required type="email" value={tutorEmail} onChange={(e) => setTutorEmail(e.target.value)} placeholder="Tutor email *" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-[#52605A]">Tutor Position</label>
+                    <label className="text-[11px] font-semibold text-kb-muted">Tutor Position</label>
                     <select
                       value={tutorPositionPreset}
                       onChange={(e) => handleSelectTutorPreset(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white"
+                      className="w-full px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface"
                     >
                       {TUTOR_POSITION_PRESETS.map((preset) => (
                         <option key={preset.title} value={preset.title}>
@@ -4969,27 +4971,27 @@ export function PortalView({
                   </div>
                   {tutorPositionPreset === 'Custom' ? (
                     <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-[#52605A]">Custom Position Title *</label>
+                      <label className="text-[11px] font-semibold text-kb-muted">Custom Position Title *</label>
                       <input
                         required
                         value={tutorCustomPosition}
                         onChange={(e) => setTutorCustomPosition(e.target.value)}
                         placeholder="e.g. Weekend Maths Specialist"
-                        className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md"
+                        className="w-full px-3 py-2 text-sm border border-kb-border rounded-md"
                       />
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-[#52605A]">Phone (+260...)</label>
-                      <input value={tutorPhone} onChange={(e) => setTutorPhone(e.target.value)} placeholder="Phone (+260...)" className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                      <label className="text-[11px] font-semibold text-kb-muted">Phone (+260...)</label>
+                      <input value={tutorPhone} onChange={(e) => setTutorPhone(e.target.value)} placeholder="Phone (+260...)" className="w-full px-3 py-2 text-sm border border-kb-border rounded-md" />
                     </div>
                   )}
                   {tutorPositionPreset === 'Custom' && (
-                    <input value={tutorPhone} onChange={(e) => setTutorPhone(e.target.value)} placeholder="Phone (+260...)" className="sm:col-span-2 px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
+                    <input value={tutorPhone} onChange={(e) => setTutorPhone(e.target.value)} placeholder="Phone (+260...)" className="sm:col-span-2 px-3 py-2 text-sm border border-kb-border rounded-md" />
                   )}
 
-                  <div className="sm:col-span-2 space-y-2 border-t border-[#E2E5DE] pt-3">
-                    <p className="text-xs font-semibold text-[#13201B]">Assign Subjects to this Tutor</p>
+                  <div className="sm:col-span-2 space-y-2 border-t border-kb-border pt-3">
+                    <p className="text-xs font-semibold text-kb-ink">Assign Subjects to this Tutor</p>
                     <div className="flex flex-wrap gap-1.5">
                       {AVAILABLE_SUBJECTS.map((subj) => {
                         const selected = tutorAssignedSubjects.includes(subj);
@@ -5000,8 +5002,8 @@ export function PortalView({
                             onClick={() => setTutorAssignedSubjects((prev) => toggleSubjectInList(prev, subj))}
                             className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer ${
                               selected
-                                ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                                : 'bg-white text-[#52605A] border-[#E2E5DE] hover:border-[#0F4C3A]'
+                                ? 'bg-[#0F4C3A] text-white border-kb-emerald-border'
+                                : 'bg-kb-surface text-kb-muted border-kb-border hover:border-kb-emerald-border'
                             }`}
                           >
                             {selected ? '✓ ' : ''}{subj}
@@ -5011,8 +5013,8 @@ export function PortalView({
                     </div>
                   </div>
 
-                  <div className="sm:col-span-2 space-y-2 border-t border-[#E2E5DE] pt-3">
-                    <p className="text-xs font-semibold text-[#13201B]">Tutor Role &amp; Responsibilities</p>
+                  <div className="sm:col-span-2 space-y-2 border-t border-kb-border pt-3">
+                    <p className="text-xs font-semibold text-kb-ink">Tutor Role &amp; Responsibilities</p>
                     <div className="grid sm:grid-cols-2 gap-1.5">
                       {STAFF_PERMISSION_OPTIONS.filter((p) =>
                         ['oversight_tutors', 'manage_schedule', 'manage_grades', 'manage_resources', 'manage_students'].includes(p.id),
@@ -5023,8 +5025,8 @@ export function PortalView({
                             key={perm.id}
                             className={`flex items-start gap-2 p-2 rounded border text-xs cursor-pointer ${
                               checked
-                                ? 'bg-[#E8F0ED] border-[#0F4C3A]/35 text-[#13201B]'
-                                : 'bg-[#F9F9F7] border-[#E2E5DE] text-[#52605A]'
+                                ? 'bg-kb-emerald-soft border-kb-emerald-border/35 text-kb-ink'
+                                : 'bg-kb-canvas border-kb-border text-kb-muted'
                             }`}
                           >
                             <input
@@ -5035,7 +5037,7 @@ export function PortalView({
                             />
                             <span>
                               <span className="font-semibold block">{perm.label}</span>
-                              <span className="text-[11px] text-[#52605A]">{perm.description}</span>
+                              <span className="text-[11px] text-kb-muted">{perm.description}</span>
                             </span>
                           </label>
                         );
@@ -5043,11 +5045,11 @@ export function PortalView({
                     </div>
                   </div>
 
-                  <input value={tutorCredentials} onChange={(e) => setTutorCredentials(e.target.value)} placeholder="Qualification (e.g. BSc Ed, UNZA)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <input value={tutorPhotoUrl} onChange={(e) => setTutorPhotoUrl(e.target.value)} placeholder="Optional photo URL (https://...)" className="px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <textarea rows={2} value={tutorBio} onChange={(e) => setTutorBio(e.target.value)} placeholder="Short tutor bio shown on the public website" className="sm:col-span-2 px-3 py-2 text-sm border border-[#E2E5DE] rounded-md" />
-                  <div className="sm:col-span-2 border-t border-[#E2E5DE] pt-3 space-y-3">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#13201B] cursor-pointer">
+                  <input value={tutorCredentials} onChange={(e) => setTutorCredentials(e.target.value)} placeholder="Qualification (e.g. BSc Ed, UNZA)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <input value={tutorPhotoUrl} onChange={(e) => setTutorPhotoUrl(e.target.value)} placeholder="Optional photo URL (https://...)" className="px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <textarea rows={2} value={tutorBio} onChange={(e) => setTutorBio(e.target.value)} placeholder="Short tutor bio shown on the public website" className="sm:col-span-2 px-3 py-2 text-sm border border-kb-border rounded-md" />
+                  <div className="sm:col-span-2 border-t border-kb-border pt-3 space-y-3">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-kb-ink cursor-pointer">
                       <input
                         type="checkbox"
                         checked={tutorCreateLogin}
@@ -5065,19 +5067,19 @@ export function PortalView({
                           placeholder="Temporary password (min 8 chars)"
                           minLength={8}
                           required={tutorCreateLogin}
-                          className="sm:col-span-2 px-3 py-2 text-sm font-mono border border-[#E2E5DE] rounded-md"
+                          className="sm:col-span-2 px-3 py-2 text-sm font-mono border border-kb-border rounded-md"
                         />
                         <button
                           type="button"
                           onClick={generateTutorTempPassword}
-                          className="px-3 py-2 text-xs font-medium border border-[#0F4C3A] text-[#0F4C3A] rounded-md hover:bg-[#E8F0ED] cursor-pointer"
+                          className="px-3 py-2 text-xs font-medium border border-kb-emerald-border text-kb-emerald-text rounded-md hover:bg-kb-emerald-soft cursor-pointer"
                         >
                           Generate Password
                         </button>
                       </div>
                     )}
                   </div>
-                  <label className="sm:col-span-2 flex items-center gap-2 text-xs text-[#13201B]">
+                  <label className="sm:col-span-2 flex items-center gap-2 text-xs text-kb-ink">
                     <input
                       type="checkbox"
                       checked={tutorPublishPublic}
@@ -5086,7 +5088,7 @@ export function PortalView({
                     Also show this tutor&apos;s public profile (name, subjects, bio &amp; photo) on the main website
                   </label>
                   <div className="sm:col-span-2 flex justify-end gap-2">
-                    <button type="button" onClick={() => setShowTutorForm(false)} className="px-3 py-2 text-xs text-[#52605A] cursor-pointer">Cancel</button>
+                    <button type="button" onClick={() => setShowTutorForm(false)} className="px-3 py-2 text-xs text-kb-muted cursor-pointer">Cancel</button>
                     <button type="submit" disabled={actionBusy} className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md cursor-pointer">
                       {actionBusy ? 'Saving...' : tutorCreateLogin ? 'Create Tutor & Password' : 'Grant Access & Save'}
                     </button>
@@ -5094,12 +5096,12 @@ export function PortalView({
                 </form>
               )}
 
-              <div className="bg-white border border-[#E2E5DE] rounded-lg divide-y divide-[#E2E5DE]">
-                <div className="px-5 py-3 bg-[#F9F9F7] border-b border-[#E2E5DE]">
-                  <h3 className="text-xs font-semibold text-[#52605A]">Private Tutor Login Allowlist, Positions &amp; Assigned Subjects</h3>
+              <div className="bg-kb-surface border border-kb-border rounded-lg divide-y divide-[#E2E5DE]">
+                <div className="px-5 py-3 bg-kb-canvas border-b border-kb-border">
+                  <h3 className="text-xs font-semibold text-kb-muted">Private Tutor Login Allowlist, Positions &amp; Assigned Subjects</h3>
                 </div>
                 {tutorInvites.length === 0 ? (
-                  <p className="p-6 text-sm text-[#52605A]">No additional tutor logins added yet. Add a tutor above.</p>
+                  <p className="p-6 text-sm text-kb-muted">No additional tutor logins added yet. Add a tutor above.</p>
                 ) : (
                   tutorInvites.map((t) => {
                     const assigned = t.assignedSubjects || parseSubjectsCsv(t.subjectArea);
@@ -5112,27 +5114,27 @@ export function PortalView({
                         <div className="flex flex-wrap items-center justify-between gap-4">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-[#13201B]">{t.fullName}</p>
-                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-[#FDF8EE] text-[#9C7125] border border-[#9C7125]/25 rounded">
+                              <p className="text-sm font-semibold text-kb-ink">{t.fullName}</p>
+                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-kb-brass-soft text-kb-brass-text border border-[#9C7125]/25 rounded">
                                 {tutorPos}
                               </span>
-                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#E2E5DE] bg-[#F9F9F7] text-[#52605A] rounded">
+                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-kb-border bg-kb-canvas text-kb-muted rounded">
                                 {t.linkedUid ? 'Password Login' : 'Google Sign-In'}
                               </span>
                             </div>
-                            <p className="text-xs text-[#52605A]">
+                            <p className="text-xs text-kb-muted">
                               {t.email}{t.phone ? ` · ${t.phone}` : ''}
                             </p>
                             <div className="flex flex-wrap gap-1 pt-0.5">
                               {assigned.length === 0 ? (
-                                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-[#FDF8EE] text-[#9C7125] rounded">
+                                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-kb-brass-soft text-kb-brass-text rounded">
                                   No subjects assigned
                                 </span>
                               ) : (
                                 assigned.map((subj) => (
                                   <span
                                     key={subj}
-                                    className="px-2 py-0.5 text-[10px] font-semibold bg-[#E8F0ED] text-[#0F4C3A] rounded"
+                                    className="px-2 py-0.5 text-[10px] font-semibold bg-kb-emerald-soft text-kb-emerald-text rounded"
                                   >
                                     {subj}
                                   </span>
@@ -5144,7 +5146,7 @@ export function PortalView({
                             <button
                               type="button"
                               onClick={() => setOversightTutorId(oversightTutorId === t.id ? null : t.id)}
-                              className="px-2.5 py-1 text-xs font-medium border border-[#E2E5DE] text-[#13201B] rounded hover:bg-[#F1F2EE] cursor-pointer whitespace-nowrap"
+                              className="px-2.5 py-1 text-xs font-medium border border-kb-border text-kb-ink rounded hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
                             >
                               {oversightTutorId === t.id ? 'Hide Work' : 'View Work'}
                             </button>
@@ -5160,7 +5162,7 @@ export function PortalView({
                                   setEditTutorPermissions([...tutorPerms]);
                                 }
                               }}
-                              className="px-2.5 py-1 text-xs font-medium border border-[#E2E5DE] text-[#13201B] rounded hover:bg-[#F1F2EE] cursor-pointer whitespace-nowrap"
+                              className="px-2.5 py-1 text-xs font-medium border border-kb-border text-kb-ink rounded hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
                             >
                               {isEditingRole ? 'Close Role' : 'Position & Roles'}
                             </button>
@@ -5175,11 +5177,11 @@ export function PortalView({
                                   setEditTutorSubjects(assigned);
                                 }
                               }}
-                              className="px-2.5 py-1 text-xs font-medium border border-[#0F4C3A]/35 text-[#0F4C3A] rounded hover:bg-[#E8F0ED] cursor-pointer whitespace-nowrap"
+                              className="px-2.5 py-1 text-xs font-medium border border-kb-emerald-border/35 text-kb-emerald-text rounded hover:bg-kb-emerald-soft cursor-pointer whitespace-nowrap"
                             >
                               {isEditing ? 'Close' : 'Assign Subjects'}
                             </button>
-                            <span className="text-xs font-medium text-[#0F4C3A]">{t.status}</span>
+                            <span className="text-xs font-medium text-kb-emerald-text">{t.status}</span>
                             <button
                               type="button"
                               onClick={async () => {
@@ -5187,7 +5189,7 @@ export function PortalView({
                                 await onRefresh();
                                 notify('Tutor invite removed.');
                               }}
-                              className="text-[#52605A] hover:text-[#B42318] p-1 cursor-pointer"
+                              className="text-kb-muted hover:text-kb-danger-text p-1 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -5195,15 +5197,15 @@ export function PortalView({
                         </div>
 
                         {isEditingRole && (
-                          <div className="bg-[#F9F9F7] border border-[#E2E5DE] rounded-md p-3 space-y-3">
+                          <div className="bg-kb-canvas border border-kb-border rounded-md p-3 space-y-3">
                             <div className="grid sm:grid-cols-2 gap-3">
                               <div className="space-y-1">
-                                <label className="text-[11px] font-semibold text-[#52605A]">Tutor Position</label>
+                                <label className="text-[11px] font-semibold text-kb-muted">Tutor Position</label>
                                 <input
                                   value={editTutorPosition}
                                   onChange={(e) => setEditTutorPosition(e.target.value)}
                                   placeholder="e.g. Senior Tutor, Head of Department"
-                                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#E2E5DE] rounded"
+                                  className="w-full px-2.5 py-1.5 text-xs bg-kb-surface border border-kb-border rounded"
                                 />
                               </div>
                               <div className="flex flex-wrap items-end gap-1">
@@ -5215,7 +5217,7 @@ export function PortalView({
                                       setEditTutorPosition(p.title);
                                       setEditTutorPermissions([...p.defaultPermissions]);
                                     }}
-                                    className="px-2 py-1 text-[10px] font-medium border border-[#E2E5DE] bg-white rounded hover:border-[#0F4C3A] cursor-pointer"
+                                    className="px-2 py-1 text-[10px] font-medium border border-kb-border bg-kb-surface rounded hover:border-kb-emerald-border cursor-pointer"
                                   >
                                     {p.title}
                                   </button>
@@ -5228,7 +5230,7 @@ export function PortalView({
                               ).map((perm) => {
                                 const checked = editTutorPermissions.includes(perm.id);
                                 return (
-                                  <label key={perm.id} className="flex items-center gap-2 text-xs text-[#13201B] cursor-pointer">
+                                  <label key={perm.id} className="flex items-center gap-2 text-xs text-kb-ink cursor-pointer">
                                     <input
                                       type="checkbox"
                                       checked={checked}
@@ -5254,7 +5256,7 @@ export function PortalView({
                               <button
                                 type="button"
                                 onClick={() => setEditingTutorRoleId(null)}
-                                className="px-2 py-1.5 text-xs text-[#52605A] cursor-pointer"
+                                className="px-2 py-1.5 text-xs text-kb-muted cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -5263,8 +5265,8 @@ export function PortalView({
                         )}
 
                         {isEditing && (
-                          <div className="bg-[#F9F9F7] border border-[#E2E5DE] rounded-md p-3 space-y-2.5">
-                            <p className="text-xs font-semibold text-[#13201B]">
+                          <div className="bg-kb-canvas border border-kb-border rounded-md p-3 space-y-2.5">
+                            <p className="text-xs font-semibold text-kb-ink">
                               Select subjects assigned to {t.fullName}
                             </p>
                             <div className="flex flex-wrap gap-1.5">
@@ -5277,8 +5279,8 @@ export function PortalView({
                                     onClick={() => setEditTutorSubjects((prev) => toggleSubjectInList(prev, subj))}
                                     className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer ${
                                       selected
-                                        ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                                        : 'bg-white text-[#52605A] border-[#E2E5DE] hover:border-[#0F4C3A]'
+                                        ? 'bg-[#0F4C3A] text-white border-kb-emerald-border'
+                                        : 'bg-kb-surface text-kb-muted border-kb-border hover:border-kb-emerald-border'
                                     }`}
                                   >
                                     {selected ? '✓ ' : ''}{subj}
@@ -5298,7 +5300,7 @@ export function PortalView({
                               <button
                                 type="button"
                                 onClick={() => setEditingTutorSubjectsId(null)}
-                                className="px-2 py-1.5 text-xs text-[#52605A] cursor-pointer"
+                                className="px-2 py-1.5 text-xs text-kb-muted cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -5312,17 +5314,17 @@ export function PortalView({
               </div>
 
               {/* Director Oversight Panel */}
-              <div className="bg-white border border-[#E2E5DE] rounded-lg overflow-hidden">
-                <div className="px-5 py-4 bg-[#F9F9F7] border-b border-[#E2E5DE] flex flex-wrap items-center justify-between gap-2">
+              <div className="bg-kb-surface border border-kb-border rounded-lg overflow-hidden">
+                <div className="px-5 py-4 bg-kb-canvas border-b border-kb-border flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-serif text-base font-semibold text-[#13201B]">
+                    <h3 className="font-serif text-base font-semibold text-kb-ink">
                       Director Oversight — Every Tutor&apos;s Work
                     </h3>
-                    <p className="text-xs text-[#52605A]">
+                    <p className="text-xs text-kb-muted">
                       As Director / Admin, you have full access to view, join, edit, and manage all classes, attendance logs, grades, and resources created by every tutor.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 text-xs font-mono text-[#0F4C3A]">
+                  <div className="flex items-center gap-2 text-xs font-mono text-kb-emerald-text">
                     <span>{sessions.length} classes</span>
                     <span>·</span>
                     <span>{attendance.length} logs</span>
@@ -5333,7 +5335,7 @@ export function PortalView({
                   </div>
                 </div>
                 {tutorInvites.length === 0 ? (
-                  <p className="p-5 text-sm text-[#52605A]">
+                  <p className="p-5 text-sm text-kb-muted">
                     Add tutors above to track each tutor&apos;s classes, attendance logs, grades, and resources here.
                   </p>
                 ) : (
@@ -5345,35 +5347,35 @@ export function PortalView({
                         <div key={`ov-${t.id}`} className="p-4 space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                              <p className="text-sm font-semibold text-[#13201B]">{t.fullName}</p>
-                              <p className="text-xs text-[#52605A] font-mono tabular-nums">
+                              <p className="text-sm font-semibold text-kb-ink">{t.fullName}</p>
+                              <p className="text-xs text-kb-muted font-mono tabular-nums">
                                 {work.sessions.length} classes · {work.attendance.length} attendance · {work.assessments.length} grades · {work.resources.length} resources
                               </p>
                             </div>
                             <button
                               type="button"
                               onClick={() => setOversightTutorId(expanded ? null : t.id)}
-                              className="px-3 py-1.5 text-xs font-semibold border border-[#0F4C3A] text-[#0F4C3A] rounded hover:bg-[#E8F0ED] cursor-pointer"
+                              className="px-3 py-1.5 text-xs font-semibold border border-kb-emerald-border text-kb-emerald-text rounded hover:bg-kb-emerald-soft cursor-pointer"
                             >
                               {expanded ? 'Hide Details' : 'Inspect Work'}
                             </button>
                           </div>
 
                           {expanded && (
-                            <div className="grid md:grid-cols-3 gap-3 bg-[#F9F9F7] border border-[#E2E5DE] rounded-md p-3 text-xs">
+                            <div className="grid md:grid-cols-3 gap-3 bg-kb-canvas border border-kb-border rounded-md p-3 text-xs">
                               <div className="space-y-2">
-                                <p className="font-semibold text-[#13201B]">Classes ({work.sessions.length})</p>
+                                <p className="font-semibold text-kb-ink">Classes ({work.sessions.length})</p>
                                 {work.sessions.length === 0 ? (
-                                  <p className="text-[#52605A]">No classes scheduled yet.</p>
+                                  <p className="text-kb-muted">No classes scheduled yet.</p>
                                 ) : (
                                   work.sessions.map((s) => (
-                                    <div key={s.id} className="bg-white border border-[#E2E5DE] rounded p-2 space-y-1">
-                                      <p className="font-medium text-[#13201B]">{s.courseTitle}</p>
-                                      <p className="text-[#52605A]">{s.dateLabel} · {s.startTime}–{s.endTime} · {s.status}</p>
+                                    <div key={s.id} className="bg-kb-surface border border-kb-border rounded p-2 space-y-1">
+                                      <p className="font-medium text-kb-ink">{s.courseTitle}</p>
+                                      <p className="text-kb-muted">{s.dateLabel} · {s.startTime}–{s.endTime} · {s.status}</p>
                                       <button
                                         type="button"
                                         onClick={() => onOpenClassroom(s)}
-                                        className="text-[#0F4C3A] font-semibold underline cursor-pointer"
+                                        className="text-kb-emerald-text font-semibold underline cursor-pointer"
                                       >
                                         Join / Monitor Room
                                       </button>
@@ -5382,28 +5384,28 @@ export function PortalView({
                                 )}
                               </div>
                               <div className="space-y-2">
-                                <p className="font-semibold text-[#13201B]">Grades Entered ({work.assessments.length})</p>
+                                <p className="font-semibold text-kb-ink">Grades Entered ({work.assessments.length})</p>
                                 {work.assessments.length === 0 ? (
-                                  <p className="text-[#52605A]">No assessments recorded yet.</p>
+                                  <p className="text-kb-muted">No assessments recorded yet.</p>
                                 ) : (
                                   work.assessments.map((a) => (
-                                    <div key={a.id} className="bg-white border border-[#E2E5DE] rounded p-2">
-                                      <p className="font-medium text-[#13201B]">{a.studentName}: {a.score}/{a.maxScore}</p>
-                                      <p className="text-[#52605A]">{a.title} · {a.gradeLabel}</p>
+                                    <div key={a.id} className="bg-kb-surface border border-kb-border rounded p-2">
+                                      <p className="font-medium text-kb-ink">{a.studentName}: {a.score}/{a.maxScore}</p>
+                                      <p className="text-kb-muted">{a.title} · {a.gradeLabel}</p>
                                     </div>
                                   ))
                                 )}
                               </div>
                               <div className="space-y-2">
-                                <p className="font-semibold text-[#13201B]">Resources ({work.resources.length})</p>
+                                <p className="font-semibold text-kb-ink">Resources ({work.resources.length})</p>
                                 {work.resources.length === 0 ? (
-                                  <p className="text-[#52605A]">No resources published yet.</p>
+                                  <p className="text-kb-muted">No resources published yet.</p>
                                 ) : (
                                   work.resources.map((r) => (
-                                    <div key={r.id} className="bg-white border border-[#E2E5DE] rounded p-2 flex items-start justify-between gap-2">
+                                    <div key={r.id} className="bg-kb-surface border border-kb-border rounded p-2 flex items-start justify-between gap-2">
                                       <div>
-                                        <p className="font-medium text-[#13201B]">{r.title}</p>
-                                        <p className="text-[#52605A]">{r.kind} · {r.courseTitle}</p>
+                                        <p className="font-medium text-kb-ink">{r.title}</p>
+                                        <p className="text-kb-muted">{r.kind} · {r.courseTitle}</p>
                                       </div>
                                       <button
                                         type="button"
@@ -5412,7 +5414,7 @@ export function PortalView({
                                           await onRefresh();
                                           notify('Resource removed.');
                                         }}
-                                        className="text-[#52605A] hover:text-[#B42318] p-0.5 cursor-pointer"
+                                        className="text-kb-muted hover:text-kb-danger-text p-0.5 cursor-pointer"
                                         aria-label={`Delete ${r.title}`}
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
@@ -5430,20 +5432,20 @@ export function PortalView({
                 )}
               </div>
 
-              <div className="bg-white border border-[#E2E5DE] rounded-lg divide-y divide-[#E2E5DE]">
-                <div className="px-5 py-3 bg-[#F9F9F7] border-b border-[#E2E5DE]">
-                  <h3 className="text-xs font-semibold text-[#52605A]">Synced Public Website Tutor Profiles</h3>
+              <div className="bg-kb-surface border border-kb-border rounded-lg divide-y divide-[#E2E5DE]">
+                <div className="px-5 py-3 bg-kb-canvas border-b border-kb-border">
+                  <h3 className="text-xs font-semibold text-kb-muted">Synced Public Website Tutor Profiles</h3>
                 </div>
                 {publicTutors.length === 0 ? (
-                  <p className="p-6 text-sm text-[#52605A]">
+                  <p className="p-6 text-sm text-kb-muted">
                     Currently only Mr. Lovewell Moonze is displayed on the website. Check the publish box when adding a tutor above to show them live.
                   </p>
                 ) : (
                   publicTutors.map((pt) => (
                     <div key={pt.id} className="p-4 flex items-center justify-between gap-4">
                       <div>
-                        <p className="text-sm font-semibold text-[#13201B]">{pt.fullName}</p>
-                        <p className="text-xs text-[#52605A]">
+                        <p className="text-sm font-semibold text-kb-ink">{pt.fullName}</p>
+                        <p className="text-xs text-kb-muted">
                           {pt.roleTitle} · {pt.subjects}
                         </p>
                       </div>
@@ -5455,7 +5457,7 @@ export function PortalView({
                             await onRefresh();
                             notify(pt.isPublic ? 'Hidden from public website.' : 'Published to public website.');
                           }}
-                          className="px-2.5 py-1 text-xs font-medium border border-[#E2E5DE] rounded hover:bg-[#F1F2EE] cursor-pointer"
+                          className="px-2.5 py-1 text-xs font-medium border border-kb-border rounded hover:bg-kb-subtle cursor-pointer"
                         >
                           {pt.isPublic ? 'Visible' : 'Hidden'}
                         </button>
@@ -5466,7 +5468,7 @@ export function PortalView({
                             await onRefresh();
                             notify('Removed from public website.');
                           }}
-                          className="text-[#52605A] hover:text-[#B42318] p-1 cursor-pointer"
+                          className="text-kb-muted hover:text-kb-danger-text p-1 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -5480,10 +5482,10 @@ export function PortalView({
         </main>
 
         {/* Mobile Account Footer */}
-        <div className="md:hidden border-t border-[#E2E5DE] bg-white px-4 py-3 flex items-center justify-between gap-3">
+        <div className="md:hidden border-t border-kb-border bg-kb-surface px-4 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#13201B] truncate">{profile.displayName}</p>
-            <p className="text-[11px] text-[#52605A] truncate">
+            <p className="text-xs font-semibold text-kb-ink truncate">{profile.displayName}</p>
+            <p className="text-[11px] text-kb-muted truncate">
               {roleLabel} · {profile.email}
             </p>
           </div>
@@ -5491,7 +5493,7 @@ export function PortalView({
             <button
               type="button"
               onClick={() => setShowPasswordModal(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-[#0F4C3A] border border-[#0F4C3A]/30 bg-[#E8F0ED] rounded-md hover:bg-[#DCE8E3] whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-kb-emerald-text border border-kb-emerald-border/30 bg-kb-emerald-soft rounded-md hover:bg-kb-emerald-soft-hover whitespace-nowrap cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Password</span>
@@ -5499,7 +5501,7 @@ export function PortalView({
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#B42318] border border-[#B42318]/30 bg-[#FEF3F2] rounded-md hover:bg-[#FEE4E2] whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-kb-danger-text border border-[#B42318]/30 bg-kb-danger-soft rounded-md hover:bg-kb-danger-soft-alt whitespace-nowrap cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Log Out</span>
@@ -5528,13 +5530,13 @@ export function PortalView({
           aria-labelledby="timetable-modal-title"
           className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 overflow-y-auto"
         >
-          <div className="bg-white border border-[#E2E5DE] rounded-xl max-w-4xl w-full p-6 space-y-5 shadow-xl my-8">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E5DE] pb-4">
+          <div className="bg-kb-surface border border-kb-border rounded-xl max-w-4xl w-full p-6 space-y-5 shadow-xl my-8">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-kb-border pb-4">
               <div>
-                <h2 id="timetable-modal-title" className="font-serif text-xl font-semibold text-[#13201B]">
+                <h2 id="timetable-modal-title" className="font-serif text-xl font-semibold text-kb-ink">
                   Weekly Class Timetable (CAT)
                 </h2>
-                <p className="text-xs text-[#52605A] mt-0.5">
+                <p className="text-xs text-kb-muted mt-0.5">
                   Grade 12 and GCE candidates attend combined subject classes together.
                 </p>
               </div>
@@ -5551,7 +5553,7 @@ export function PortalView({
                   type="button"
                   aria-label="Close timetable"
                   onClick={() => setShowTimetableModal(false)}
-                  className="p-1.5 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                  className="p-1.5 text-kb-muted hover:text-kb-ink cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -5559,13 +5561,13 @@ export function PortalView({
             </div>
 
             {visibleSessions.length === 0 ? (
-              <p className="text-sm text-[#52605A] py-8 text-center">
+              <p className="text-sm text-kb-muted py-8 text-center">
                 No classes scheduled yet. Schedule a class to populate the timetable.
               </p>
             ) : (
-              <div className="overflow-x-auto border border-[#E2E5DE] rounded-lg">
+              <div className="overflow-x-auto border border-kb-border rounded-lg">
                 <table className="w-full text-sm text-left">
-                  <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
+                  <thead className="bg-kb-canvas border-b border-kb-border text-xs font-medium text-kb-muted">
                     <tr>
                       <th className="px-4 py-2.5">Day / Date</th>
                       <th className="px-4 py-2.5">Time (CAT)</th>
@@ -5586,16 +5588,16 @@ export function PortalView({
                         return a.startTime.localeCompare(b.startTime);
                       })
                       .map((sess) => (
-                        <tr key={sess.id} className="hover:bg-[#F9F9F7]">
-                          <td className="px-4 py-2.5 font-medium text-[#13201B] whitespace-nowrap">{sess.dateLabel}</td>
-                          <td className="px-4 py-2.5 font-mono text-xs text-[#0F4C3A] whitespace-nowrap">
+                        <tr key={sess.id} className="hover:bg-kb-canvas">
+                          <td className="px-4 py-2.5 font-medium text-kb-ink whitespace-nowrap">{sess.dateLabel}</td>
+                          <td className="px-4 py-2.5 font-mono text-xs text-kb-emerald-text whitespace-nowrap">
                             {sess.startTime}–{sess.endTime}
                           </td>
-                          <td className="px-4 py-2.5 text-xs text-[#52605A] whitespace-nowrap">{sess.subject}</td>
-                          <td className="px-4 py-2.5 font-medium text-[#13201B]">{sess.courseTitle}</td>
-                          <td className="px-4 py-2.5 text-xs text-[#52605A]">{sess.tutorName}</td>
-                          <td className="px-4 py-2.5 text-xs text-[#52605A] whitespace-nowrap">{sess.mode}</td>
-                          <td className="px-4 py-2.5 text-xs font-semibold text-[#0F4C3A] whitespace-nowrap">{sess.status}</td>
+                          <td className="px-4 py-2.5 text-xs text-kb-muted whitespace-nowrap">{sess.subject}</td>
+                          <td className="px-4 py-2.5 font-medium text-kb-ink">{sess.courseTitle}</td>
+                          <td className="px-4 py-2.5 text-xs text-kb-muted">{sess.tutorName}</td>
+                          <td className="px-4 py-2.5 text-xs text-kb-muted whitespace-nowrap">{sess.mode}</td>
+                          <td className="px-4 py-2.5 text-xs font-semibold text-kb-emerald-text whitespace-nowrap">{sess.status}</td>
                         </tr>
                       ))}
                   </tbody>

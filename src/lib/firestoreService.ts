@@ -236,21 +236,52 @@ export async function ensureUserProfile(user: {
   }
 }
 
+const PUBLIC_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function readPublicCache<T>(key: string): T[] | null {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {ts?: number; items?: T[]};
+    if (!parsed || typeof parsed.ts !== 'number' || !Array.isArray(parsed.items)) return null;
+    if (Date.now() - parsed.ts > PUBLIC_CACHE_TTL_MS) return null;
+    return parsed.items;
+  } catch {
+    return null;
+  }
+}
+
+function writePublicCache<T>(key: string, items: T[]): void {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify({ts: Date.now(), items}));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export async function fetchPublicCourses(): Promise<Course[]> {
+  const cached = readPublicCache<Course>('kb_public_courses_v1');
+  if (cached) return cached;
   try {
     const q = query(collection(db, 'courses'), where('isPublic', '==', true), limit(50));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => ({id: d.id, ...(d.data() as Omit<Course, 'id'>)}));
+    const items = snap.docs.map((d) => ({id: d.id, ...(d.data() as Omit<Course, 'id'>)}));
+    writePublicCache('kb_public_courses_v1', items);
+    return items;
   } catch {
     return [];
   }
 }
 
 export async function fetchPublicTutors(): Promise<PublicTutor[]> {
+  const cached = readPublicCache<PublicTutor>('kb_public_tutors_v1');
+  if (cached) return cached;
   try {
     const q = query(collection(db, 'publicTutors'), where('isPublic', '==', true), limit(30));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => ({id: d.id, ...(d.data() as Omit<PublicTutor, 'id'>)}));
+    const items = snap.docs.map((d) => ({id: d.id, ...(d.data() as Omit<PublicTutor, 'id'>)}));
+    writePublicCache('kb_public_tutors_v1', items);
+    return items;
   } catch {
     return [];
   }

@@ -13,10 +13,10 @@ export interface RenderedPdfPage {
   totalPages: number;
 }
 
-const MAX_DATA_URL_LENGTH = 390000;
-const INITIAL_MAX_EDGE = 1280;
-const SCALE_FALLBACKS = [1, 0.85, 0.72, 0.6, 0.5];
-const QUALITY_FALLBACKS = [0.76, 0.64, 0.52, 0.42];
+const MAX_DATA_URL_LENGTH = 160000;
+const INITIAL_MAX_EDGE = 1100;
+const SCALE_FALLBACKS = [1, 0.85, 0.72, 0.6, 0.5, 0.42];
+const QUALITY_FALLBACKS = [0.68, 0.56, 0.46, 0.36];
 
 const loadingTaskMap = new WeakMap<LoadedPdfDocument, pdfjsLib.PDFDocumentLoadingTask>();
 

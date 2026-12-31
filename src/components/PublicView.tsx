@@ -3,6 +3,7 @@ import {ArrowRight, CheckCircle2, LogOut, Menu, RefreshCw, Smartphone, X} from '
 import {ASSETS, CENTER_CONTACT, LEARNER_LEVELS, TUTOR_PROFILES, buildWhatsAppUrl, formatCurrency} from '../lib/catalog';
 import {submitPublicInquiry} from '../lib/firestoreService';
 import {LIVE_APP_URL, PWAInstallButton} from './PWAInstallButton';
+import {ThemeToggle} from './ThemeToggle';
 import type {ClassFormat, Course, PublicTutor, SubjectCategory} from '../types';
 
 interface PublicViewProps {
@@ -133,13 +134,13 @@ export function PublicView({
   };
 
   return (
-    <div className="min-h-screen bg-[#F9F9F7] text-[#13201B]">
+    <div className="min-h-screen bg-kb-canvas text-kb-ink">
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-40 bg-[#F9F9F7]/95 backdrop-blur border-b border-[#E2E5DE]">
+      <header className="sticky top-0 z-40 bg-kb-canvas/95 backdrop-blur border-b border-kb-border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-8">
           <a
             href="#top"
-            className="inline-flex items-center gap-2 font-serif text-lg sm:text-xl font-semibold tracking-tight text-[#13201B] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 font-serif text-lg sm:text-xl font-semibold tracking-tight text-kb-ink whitespace-nowrap shrink-0"
           >
             <img
               src={ASSETS.logoMark}
@@ -149,24 +150,24 @@ export function PublicView({
             <span>KingsBridge</span>
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#52605A]">
-            <a href="#programs" className="hover:text-[#13201B] transition-colors whitespace-nowrap shrink-0">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-kb-muted">
+            <a href="#programs" className="hover:text-kb-ink transition-colors whitespace-nowrap shrink-0">
               Programs
             </a>
-            <a href="#online-classes" className="hover:text-[#13201B] transition-colors whitespace-nowrap shrink-0">
+            <a href="#online-classes" className="hover:text-kb-ink transition-colors whitespace-nowrap shrink-0">
               Online Classes
             </a>
             <button
               type="button"
               onClick={onOpenQuizzes}
-              className="hover:text-[#13201B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hover:text-kb-ink transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               ECZ Quizzes
             </button>
-            <a href="#tutors" className="hover:text-[#13201B] transition-colors whitespace-nowrap shrink-0">
+            <a href="#tutors" className="hover:text-kb-ink transition-colors whitespace-nowrap shrink-0">
               Tutors
             </a>
-            <a href="#book-trial" className="hover:text-[#13201B] transition-colors whitespace-nowrap shrink-0">
+            <a href="#book-trial" className="hover:text-kb-ink transition-colors whitespace-nowrap shrink-0">
               Book Trial
             </a>
           </nav>
@@ -189,10 +190,11 @@ export function PublicView({
               }}
               title="Refresh app"
               aria-label="Refresh app"
-              className="inline-flex items-center justify-center p-2 text-[#52605A] border border-[#E2E5DE] bg-white rounded-md hover:bg-[#F1F2EE] hover:text-[#13201B] cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center p-2 text-kb-muted border border-kb-border bg-kb-surface rounded-md hover:bg-kb-subtle hover:text-kb-ink cursor-pointer shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
+            <ThemeToggle />
             <div className="hidden sm:block">
               <PWAInstallButton compact alwaysShow label="Get App" />
             </div>
@@ -208,7 +210,7 @@ export function PublicView({
                 type="button"
                 onClick={onSignOut}
                 aria-label="Log out"
-                className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-white bg-[#B42318] sm:text-[#B42318] sm:bg-[#FEF3F2] border border-[#B42318]/30 rounded-md hover:bg-[#912018] sm:hover:bg-[#FEE4E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-white bg-[#B42318] sm:text-kb-danger-text sm:bg-kb-danger-soft border border-[#B42318]/30 rounded-md hover:bg-[#912018] sm:hover:bg-kb-danger-soft-alt transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5 shrink-0" />
                 <span>Log Out</span>
@@ -218,7 +220,7 @@ export function PublicView({
               type="button"
               aria-label="Toggle menu"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="md:hidden p-2 text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer shrink-0"
+              className="md:hidden p-2 text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer shrink-0"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -226,7 +228,7 @@ export function PublicView({
         </div>
 
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-[#E2E5DE] bg-white px-6 py-4 space-y-3">
+          <div className="md:hidden border-t border-kb-border bg-kb-surface px-6 py-4 space-y-3">
             <a href="#programs" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium py-1">
               Programs
             </a>
@@ -270,7 +272,7 @@ export function PublicView({
                   setMobileMenuOpen(false);
                   onSignOut();
                 }}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-[#B42318] border border-[#B42318]/25 bg-[#FEF3F2] rounded-md cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-kb-danger-text border border-[#B42318]/25 bg-kb-danger-soft rounded-md cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 Log Out
@@ -288,13 +290,13 @@ export function PublicView({
         <section className="max-w-7xl mx-auto px-6 pt-12 pb-10 lg:pt-16 lg:pb-14">
           <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
             <div className="lg:col-span-6 flex flex-col justify-center space-y-7">
-              <p className="text-xs font-medium tracking-wide text-[#0F4C3A]">
+              <p className="text-xs font-medium tracking-wide text-kb-emerald-text">
                 Monze, Zambia · Founded by {CENTER_CONTACT.founderFullName} · In-Center &amp; Live Online
               </p>
-              <h1 className="font-serif text-[clamp(2.35rem,4.2vw,3.85rem)] font-semibold leading-[1.08] tracking-tight text-[#13201B]">
+              <h1 className="font-serif text-[clamp(2.35rem,4.2vw,3.85rem)] font-semibold leading-[1.08] tracking-tight text-kb-ink">
                 Structured ECZ tuition that builds calm, lasting exam confidence.
               </h1>
-              <p className="text-base lg:text-lg text-[#52605A] leading-relaxed max-w-xl">
+              <p className="text-base lg:text-lg text-kb-muted leading-relaxed max-w-xl">
                 Focused tuition in Monze, Southern Province for Grades 10–12, Forms 1–6, and GCE external candidates—covering Mathematics, Pure Sciences, and English with an integrated live online classroom, shared whiteboard, and parent progress portal.
               </p>
               <div className="flex flex-wrap items-center gap-5 pt-1">
@@ -308,14 +310,14 @@ export function PublicView({
                 <button
                   type="button"
                   onClick={onOpenDemoClassroom}
-                  className="text-sm font-semibold text-[#13201B] underline underline-offset-4 decoration-[#9C7125] hover:text-[#0F4C3A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-sm font-semibold text-kb-ink underline underline-offset-4 decoration-[#9C7125] hover:text-kb-emerald-text transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Preview Live Classroom
                 </button>
                 <button
                   type="button"
                   onClick={onOpenQuizzes}
-                  className="text-sm font-medium text-[#52605A] hover:text-[#0F4C3A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-sm font-medium text-kb-muted hover:text-kb-emerald-text transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Try ECZ Quiz
                 </button>
@@ -323,7 +325,7 @@ export function PublicView({
             </div>
 
             <div className="lg:col-span-6">
-              <div className="relative h-72 sm:h-96 lg:h-full min-h-[380px] rounded-lg overflow-hidden bg-[#E8F0ED] border border-[#E2E5DE]">
+              <div className="relative h-72 sm:h-96 lg:h-full min-h-[380px] rounded-lg overflow-hidden bg-kb-emerald-soft border border-kb-border">
                 <img
                   src={ASSETS.heroCampus}
                   alt="Black Zambian tutor guiding four Black Zambian secondary students studying Mathematics and Science at KingsBridge Tuition Center in Monze"
@@ -335,18 +337,18 @@ export function PublicView({
           </div>
 
           {/* 3-Column Proof Strip */}
-          <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 border-y border-[#E2E5DE] divide-y sm:divide-y-0 sm:divide-x divide-[#E2E5DE]">
+          <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 border-y border-kb-border divide-y sm:divide-y-0 sm:divide-x divide-[#E2E5DE]">
             <div className="py-6 sm:pr-8">
-              <p className="font-mono text-3xl font-semibold text-[#13201B] tabular-nums">ECZ</p>
-              <p className="mt-1 text-sm text-[#52605A]">Grades 10–12, Forms 1–6, School Certificate &amp; GCE</p>
+              <p className="font-mono text-3xl font-semibold text-kb-ink tabular-nums">ECZ</p>
+              <p className="mt-1 text-sm text-kb-muted">Grades 10–12, Forms 1–6, School Certificate &amp; GCE</p>
             </div>
             <div className="py-6 sm:px-8">
-              <p className="font-mono text-3xl font-semibold text-[#13201B] tabular-nums">Hybrid</p>
-              <p className="mt-1 text-sm text-[#52605A]">Attend in Monze or join live online from anywhere in Zambia</p>
+              <p className="font-mono text-3xl font-semibold text-kb-ink tabular-nums">Hybrid</p>
+              <p className="mt-1 text-sm text-kb-muted">Attend in Monze or join live online from anywhere in Zambia</p>
             </div>
             <div className="py-6 sm:pl-8">
-              <p className="font-mono text-3xl font-semibold text-[#13201B] tabular-nums">K100</p>
-              <p className="mt-1 text-sm text-[#52605A]">Per subject, per month across all ECZ &amp; online classes</p>
+              <p className="font-mono text-3xl font-semibold text-kb-ink tabular-nums">K100</p>
+              <p className="mt-1 text-sm text-kb-muted">Per subject, per month across all ECZ &amp; online classes</p>
             </div>
           </div>
         </section>
@@ -355,13 +357,13 @@ export function PublicView({
         <section id="programs" className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
             <div className="space-y-2 max-w-xl">
-              <p className="text-xs font-medium text-[#0F4C3A]">ECZ Syllabus Programs</p>
-              <h2 className="font-serif text-3xl lg:text-4xl font-semibold tracking-tight text-[#13201B]">
+              <p className="text-xs font-medium text-kb-emerald-text">ECZ Syllabus Programs</p>
+              <h2 className="font-serif text-3xl lg:text-4xl font-semibold tracking-tight text-kb-ink">
                 Structured classes by subject and grade level
               </h2>
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-[#F1F2EE] rounded-md overflow-x-auto">
+            <div className="flex items-center gap-1 p-1 bg-kb-subtle rounded-md overflow-x-auto">
               {SUBJECT_FILTERS.map((subj) => (
                 <button
                   key={subj}
@@ -369,8 +371,8 @@ export function PublicView({
                   onClick={() => setFilter(subj)}
                   className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     filter === subj
-                      ? 'bg-white text-[#13201B] shadow-xs'
-                      : 'text-[#52605A] hover:text-[#13201B]'
+                      ? 'bg-kb-surface text-kb-ink shadow-xs'
+                      : 'text-kb-muted hover:text-kb-ink'
                   }`}
                 >
                   {subj}
@@ -383,45 +385,45 @@ export function PublicView({
             {filteredCourses.map((course) => (
               <article
                 key={course.id}
-                className="bg-white border border-[#E2E5DE] rounded-lg p-6 flex flex-col justify-between gap-5"
+                className="bg-kb-surface border border-kb-border rounded-lg p-6 flex flex-col justify-between gap-5"
               >
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs text-[#52605A]">
+                  <div className="flex items-center gap-2 text-xs text-kb-muted">
                     <span>{course.subject}</span>
                     <span aria-hidden="true">·</span>
                     <span>{course.level}</span>
                     <span aria-hidden="true">·</span>
                     <span>{course.format}</span>
                   </div>
-                  <h3 className="font-serif text-xl font-semibold text-[#13201B] leading-snug">
+                  <h3 className="font-serif text-xl font-semibold text-kb-ink leading-snug">
                     {course.title}
                   </h3>
-                  <p className="text-sm text-[#52605A] leading-relaxed">{course.description}</p>
+                  <p className="text-sm text-kb-muted leading-relaxed">{course.description}</p>
                 </div>
 
-                <div className="pt-4 border-t border-[#E2E5DE] space-y-4">
-                  <div className="flex items-center justify-between text-xs text-[#52605A]">
+                <div className="pt-4 border-t border-kb-border space-y-4">
+                  <div className="flex items-center justify-between text-xs text-kb-muted">
                     <span>{course.schedule}</span>
                     <span className="tabular-nums">{course.capacity - course.enrolledCount} spaces left</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <div className="font-mono text-lg font-semibold text-[#13201B] tabular-nums">
+                    <div className="font-mono text-lg font-semibold text-kb-ink tabular-nums">
                       {formatCurrency(course.monthlyFee)}
-                      <span className="font-sans text-xs font-normal text-[#52605A]"> / subject / mo</span>
+                      <span className="font-sans text-xs font-normal text-kb-muted"> / subject / mo</span>
                     </div>
                     <div className="flex items-center gap-4">
                       <a
                         href={buildWhatsAppUrl(`Hello ${CENTER_CONTACT.founderFullName}, I would like to inquire about ${course.title} at KingsBridge Tuition Center in Monze.`)}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-xs font-medium text-[#52605A] hover:text-[#0F4C3A] whitespace-nowrap shrink-0"
+                        className="text-xs font-medium text-kb-muted hover:text-kb-emerald-text whitespace-nowrap shrink-0"
                       >
                         WhatsApp
                       </a>
                       <button
                         type="button"
                         onClick={() => handleBookCourse(course.title, course.format)}
-                        className="text-xs font-semibold text-[#0F4C3A] hover:text-[#0B3A2C] underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
+                        className="text-xs font-semibold text-kb-emerald-text hover:text-kb-ink underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
                       >
                         Book Trial
                       </button>
@@ -433,9 +435,9 @@ export function PublicView({
           </div>
 
           {/* Official Tuition Notice Poster */}
-          <div className="mt-12 bg-white border border-[#E2E5DE] rounded-lg p-6 sm:p-8 grid md:grid-cols-12 gap-8 items-center">
+          <div className="mt-12 bg-kb-surface border border-kb-border rounded-lg p-6 sm:p-8 grid md:grid-cols-12 gap-8 items-center">
             <div className="md:col-span-5 lg:col-span-4">
-              <div className="rounded-lg overflow-hidden border border-[#E2E5DE] bg-[#F9F9F7] max-w-xs mx-auto md:mx-0">
+              <div className="rounded-lg overflow-hidden border border-kb-border bg-kb-canvas max-w-xs mx-auto md:mx-0">
                 <img
                   src={ASSETS.tuitionPoster}
                   alt="KingsBridge Tuition Center Monze flyer: K100 per subject per month for Biology, Chemistry, Physics, and Mathematics"
@@ -444,14 +446,14 @@ export function PublicView({
               </div>
             </div>
             <div className="md:col-span-7 lg:col-span-8 space-y-4">
-              <p className="text-xs font-medium text-[#0F4C3A]">Core Science &amp; Mathematics Intake · Monze</p>
-              <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-[#13201B]">
+              <p className="text-xs font-medium text-kb-emerald-text">Core Science &amp; Mathematics Intake · Monze</p>
+              <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-kb-ink">
                 K100 per subject, per month
               </h3>
-              <p className="text-sm sm:text-base text-[#52605A] leading-relaxed max-w-2xl">
+              <p className="text-sm sm:text-base text-kb-muted leading-relaxed max-w-2xl">
                 Small-group lessons in Biology (Cell Biology, Genetics, Ecology), Chemistry (Organic, Inorganic, Reactions &amp; Lab Concepts), Physics (Mechanics, Electricity, Waves &amp; Energy), and Mathematics (Algebra, Calculus, Trigonometry &amp; Statistics).
               </p>
-              <div className="pt-2 flex flex-wrap items-center gap-4 text-xs text-[#52605A]">
+              <div className="pt-2 flex flex-wrap items-center gap-4 text-xs text-kb-muted">
                 <a
                   href="#book-trial"
                   className="inline-flex items-center gap-2 px-5 py-2.5 font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] transition-colors"
@@ -468,10 +470,10 @@ export function PublicView({
         </section>
 
         {/* Live Online Classroom Feature */}
-        <section id="online-classes" className="bg-white border-y border-[#E2E5DE]">
+        <section id="online-classes" className="bg-kb-surface border-y border-kb-border">
           <div className="max-w-7xl mx-auto px-6 py-16 lg:py-24 grid lg:grid-cols-12 gap-12 items-stretch">
             <div className="lg:col-span-6">
-              <div className="h-72 sm:h-96 lg:h-full min-h-[360px] rounded-lg overflow-hidden bg-[#F1F2EE] border border-[#E2E5DE]">
+              <div className="h-72 sm:h-96 lg:h-full min-h-[360px] rounded-lg overflow-hidden bg-kb-subtle border border-kb-border">
                 <img
                   src={ASSETS.classroomDesk}
                   alt="Online tutoring desk with geometric math diagrams on laptop screen and handwritten notes"
@@ -483,42 +485,42 @@ export function PublicView({
 
             <div className="lg:col-span-6 flex flex-col justify-center space-y-8">
               <div className="space-y-3">
-                <p className="text-xs font-medium text-[#0F4C3A]">Integrated Live Online Classroom</p>
-                <h2 className="font-serif text-3xl lg:text-4xl font-semibold tracking-tight text-[#13201B]">
+                <p className="text-xs font-medium text-kb-emerald-text">Integrated Live Online Classroom</p>
+                <h2 className="font-serif text-3xl lg:text-4xl font-semibold tracking-tight text-kb-ink">
                   Every lesson works seamlessly online and in-center
                 </h2>
-                <p className="text-base text-[#52605A] leading-relaxed">
+                <p className="text-base text-kb-muted leading-relaxed">
                   Students who cannot travel—or prefer learning from home—join the exact same curriculum inside our built-in Live Classroom with zero extra software installs.
                 </p>
               </div>
 
-              <div className="divide-y divide-[#E2E5DE] border-y border-[#E2E5DE]">
+              <div className="divide-y divide-[#E2E5DE] border-y border-kb-border">
                 <div className="py-4 flex gap-4">
-                  <span className="font-mono text-xs text-[#9C7125] pt-0.5 tabular-nums">01.</span>
+                  <span className="font-mono text-xs text-kb-brass-text pt-0.5 tabular-nums">01.</span>
                   <div>
-                    <h3 className="text-sm font-semibold text-[#13201B]">One-Click Live Video Room</h3>
-                    <p className="text-sm text-[#52605A] mt-0.5">Launch a built-in live video room immediately or connect your center&apos;s Zoom and Google Meet links.</p>
+                    <h3 className="text-sm font-semibold text-kb-ink">One-Click Live Video Room</h3>
+                    <p className="text-sm text-kb-muted mt-0.5">Launch a built-in live video room immediately or connect your center&apos;s Zoom and Google Meet links.</p>
                   </div>
                 </div>
                 <div className="py-4 flex gap-4">
-                  <span className="font-mono text-xs text-[#9C7125] pt-0.5 tabular-nums">02.</span>
+                  <span className="font-mono text-xs text-kb-brass-text pt-0.5 tabular-nums">02.</span>
                   <div>
-                    <h3 className="text-sm font-semibold text-[#13201B]">Real-Time Collaborative Whiteboard</h3>
-                    <p className="text-sm text-[#52605A] mt-0.5">Work through equations together live across whiteboard, chalkboard, and graph-grid surfaces with PNG export.</p>
+                    <h3 className="text-sm font-semibold text-kb-ink">Real-Time Collaborative Whiteboard</h3>
+                    <p className="text-sm text-kb-muted mt-0.5">Work through equations together live across whiteboard, chalkboard, and graph-grid surfaces with PNG export.</p>
                   </div>
                 </div>
                 <div className="py-4 flex gap-4">
-                  <span className="font-mono text-xs text-[#9C7125] pt-0.5 tabular-nums">03.</span>
+                  <span className="font-mono text-xs text-kb-brass-text pt-0.5 tabular-nums">03.</span>
                   <div>
-                    <h3 className="text-sm font-semibold text-[#13201B]">Class Chat, Hand Raise &amp; Handouts</h3>
-                    <p className="text-sm text-[#52605A] mt-0.5">Live Q&amp;A synced in real time alongside worksheets, lesson notes, and session recordings.</p>
+                    <h3 className="text-sm font-semibold text-kb-ink">Class Chat, Hand Raise &amp; Handouts</h3>
+                    <p className="text-sm text-kb-muted mt-0.5">Live Q&amp;A synced in real time alongside worksheets, lesson notes, and session recordings.</p>
                   </div>
                 </div>
                 <div className="py-4 flex gap-4">
-                  <span className="font-mono text-xs text-[#9C7125] pt-0.5 tabular-nums">04.</span>
+                  <span className="font-mono text-xs text-kb-brass-text pt-0.5 tabular-nums">04.</span>
                   <div>
-                    <h3 className="text-sm font-semibold text-[#13201B]">Automatic Attendance Logging</h3>
-                    <p className="text-sm text-[#52605A] mt-0.5">Joining an online session records attendance directly in the parent and admin portal.</p>
+                    <h3 className="text-sm font-semibold text-kb-ink">Automatic Attendance Logging</h3>
+                    <p className="text-sm text-kb-muted mt-0.5">Joining an online session records attendance directly in the parent and admin portal.</p>
                   </div>
                 </div>
               </div>
@@ -562,8 +564,8 @@ export function PublicView({
             return (
               <>
                 <div className="space-y-2 mb-10 max-w-xl">
-                  <p className="text-xs font-medium text-[#0F4C3A]">Founder &amp; Faculty · Monze, Zambia</p>
-                  <h2 className="font-serif text-3xl lg:text-4xl font-semibold tracking-tight text-[#13201B]">
+                  <p className="text-xs font-medium text-kb-emerald-text">Founder &amp; Faculty · Monze, Zambia</p>
+                  <h2 className="font-serif text-3xl lg:text-4xl font-semibold tracking-tight text-kb-ink">
                     {combinedTutors.length === 1
                       ? 'Meet the Founder & Leader Tutor'
                       : `Led by Founder ${CENTER_CONTACT.founderFullName}`}
@@ -571,9 +573,9 @@ export function PublicView({
                 </div>
 
                 {combinedTutors.length === 1 ? (
-                  <div className="grid md:grid-cols-12 gap-8 lg:gap-12 items-center bg-white border border-[#E2E5DE] rounded-lg p-6 sm:p-8 lg:p-10">
+                  <div className="grid md:grid-cols-12 gap-8 lg:gap-12 items-center bg-kb-surface border border-kb-border rounded-lg p-6 sm:p-8 lg:p-10">
                     <div className="md:col-span-5 lg:col-span-4">
-                      <div className="aspect-[3/4] rounded-lg overflow-hidden bg-[#F1F2EE] border border-[#E2E5DE] max-w-sm mx-auto md:mx-0">
+                      <div className="aspect-[3/4] rounded-lg overflow-hidden bg-kb-subtle border border-kb-border max-w-sm mx-auto md:mx-0">
                         <img
                           src={combinedTutors[0].photo}
                           alt={`${combinedTutors[0].name}, ${combinedTutors[0].role}`}
@@ -582,19 +584,19 @@ export function PublicView({
                       </div>
                     </div>
                     <div className="md:col-span-7 lg:col-span-8 space-y-4">
-                      <p className="text-xs font-medium text-[#0F4C3A]">
+                      <p className="text-xs font-medium text-kb-emerald-text">
                         {combinedTutors[0].role} · {combinedTutors[0].credentials}
                       </p>
-                      <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-[#13201B]">
+                      <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-kb-ink">
                         {combinedTutors[0].name}
                       </h3>
-                      <p className="text-sm sm:text-base text-[#52605A] leading-relaxed max-w-2xl">
+                      <p className="text-sm sm:text-base text-kb-muted leading-relaxed max-w-2xl">
                         {combinedTutors[0].bio}
                       </p>
-                      <p className="text-xs sm:text-sm font-medium text-[#13201B] pt-1">
+                      <p className="text-xs sm:text-sm font-medium text-kb-ink pt-1">
                         {combinedTutors[0].subjects}
                       </p>
-                      <div className="pt-3 flex flex-wrap items-center gap-4 border-t border-[#E2E5DE]">
+                      <div className="pt-3 flex flex-wrap items-center gap-4 border-t border-kb-border">
                         <a
                           href={buildWhatsAppUrl(`Hello ${CENTER_CONTACT.founderFullName}, I would like to inquire about classes at KingsBridge Tuition Center in Monze.`)}
                           target="_blank"
@@ -603,7 +605,7 @@ export function PublicView({
                         >
                           Message {CENTER_CONTACT.founderFullName} on WhatsApp
                         </a>
-                        <span className="font-mono text-xs text-[#52605A]">{CENTER_CONTACT.phoneDisplay}</span>
+                        <span className="font-mono text-xs text-kb-muted">{CENTER_CONTACT.phoneDisplay}</span>
                       </div>
                     </div>
                   </div>
@@ -618,7 +620,7 @@ export function PublicView({
                         .join('');
                       return (
                         <div key={tutor.name} className="space-y-4">
-                          <div className="aspect-[3/4] rounded-lg overflow-hidden bg-[#0F4C3A] border border-[#E2E5DE] flex items-center justify-center">
+                          <div className="aspect-[3/4] rounded-lg overflow-hidden bg-[#0F4C3A] border border-kb-border flex items-center justify-center">
                             {tutor.photo ? (
                               <img
                                 src={tutor.photo}
@@ -633,15 +635,15 @@ export function PublicView({
                             )}
                           </div>
                           <div className="space-y-1.5">
-                            <p className="text-xs text-[#52605A]">
+                            <p className="text-xs text-kb-muted">
                               {tutor.role}
                               {tutor.credentials ? ` · ${tutor.credentials}` : ''}
                             </p>
-                            <h3 className="font-serif text-xl font-semibold text-[#13201B]">{tutor.name}</h3>
+                            <h3 className="font-serif text-xl font-semibold text-kb-ink">{tutor.name}</h3>
                             {tutor.bio && (
-                              <p className="text-sm text-[#52605A] leading-relaxed">{tutor.bio}</p>
+                              <p className="text-sm text-kb-muted leading-relaxed">{tutor.bio}</p>
                             )}
-                            <p className="text-xs font-medium text-[#0F4C3A] pt-1">{tutor.subjects}</p>
+                            <p className="text-xs font-medium text-kb-emerald-text pt-1">{tutor.subjects}</p>
                           </div>
                         </div>
                       );
@@ -654,28 +656,28 @@ export function PublicView({
         </section>
 
         {/* Booking Form */}
-        <section id="book-trial" className="bg-[#F1F2EE] border-t border-[#E2E5DE]">
+        <section id="book-trial" className="bg-kb-subtle border-t border-kb-border">
           <div className="max-w-7xl mx-auto px-6 py-16 lg:py-20 grid lg:grid-cols-12 gap-12">
             <div className="lg:col-span-5 space-y-5">
-              <p className="text-xs font-medium text-[#0F4C3A]">Admissions &amp; Free Assessment</p>
-              <h2 className="font-serif text-3xl lg:text-4xl font-semibold tracking-tight text-[#13201B]">
+              <p className="text-xs font-medium text-kb-emerald-text">Admissions &amp; Free Assessment</p>
+              <h2 className="font-serif text-3xl lg:text-4xl font-semibold tracking-tight text-kb-ink">
                 Book a diagnostic trial lesson
               </h2>
-              <p className="text-sm lg:text-base text-[#52605A] leading-relaxed">
+              <p className="text-sm lg:text-base text-kb-muted leading-relaxed">
                 Every new learner starts with a diagnostic lesson in Monze or live online so we place them in the right ECZ group and share a clear study plan with parents.
               </p>
-              <div className="pt-4 space-y-2 text-sm text-[#52605A] border-t border-[#E2E5DE]">
-                <p><span className="font-medium text-[#13201B]">Location:</span> {CENTER_CONTACT.location}</p>
-                <p><span className="font-medium text-[#13201B]">Founder:</span> {CENTER_CONTACT.founderFullName}</p>
-                <p><span className="font-medium text-[#13201B]">Hours (CAT):</span> {CENTER_CONTACT.posterHours}</p>
-                <p><span className="font-medium text-[#13201B]">Admissions:</span> {CENTER_CONTACT.email}</p>
-                <p><span className="font-medium text-[#13201B]">Call / WhatsApp:</span> {CENTER_CONTACT.phoneDisplay}</p>
+              <div className="pt-4 space-y-2 text-sm text-kb-muted border-t border-kb-border">
+                <p><span className="font-medium text-kb-ink">Location:</span> {CENTER_CONTACT.location}</p>
+                <p><span className="font-medium text-kb-ink">Founder:</span> {CENTER_CONTACT.founderFullName}</p>
+                <p><span className="font-medium text-kb-ink">Hours (CAT):</span> {CENTER_CONTACT.posterHours}</p>
+                <p><span className="font-medium text-kb-ink">Admissions:</span> {CENTER_CONTACT.email}</p>
+                <p><span className="font-medium text-kb-ink">Call / WhatsApp:</span> {CENTER_CONTACT.phoneDisplay}</p>
                 <div className="pt-2">
                   <a
                     href={buildWhatsAppUrl('Hello KingsBridge Tuition Center Monze, I would like to inquire about enrolling a learner.')}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold border border-[#0F4C3A] text-[#0F4C3A] rounded-md hover:bg-[#E8F0ED] transition-colors"
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold border border-kb-emerald-border text-kb-emerald-text rounded-md hover:bg-kb-emerald-soft transition-colors"
                   >
                     Chat on WhatsApp
                   </a>
@@ -684,14 +686,14 @@ export function PublicView({
             </div>
 
             <div className="lg:col-span-7">
-              <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 sm:p-8">
+              <div className="bg-kb-surface border border-kb-border rounded-lg p-6 sm:p-8">
                 {submitted ? (
                   <div className="py-10 text-center space-y-4">
-                    <CheckCircle2 className="w-10 h-10 text-[#0F4C3A] mx-auto" />
-                    <h3 className="font-serif text-2xl font-semibold text-[#13201B]">
+                    <CheckCircle2 className="w-10 h-10 text-kb-emerald-text mx-auto" />
+                    <h3 className="font-serif text-2xl font-semibold text-kb-ink">
                       {savedToPortal ? 'Registration saved & ready on WhatsApp' : 'Request ready on WhatsApp'}
                     </h3>
-                    <p className="text-sm text-[#52605A] max-w-md mx-auto">
+                    <p className="text-sm text-kb-muted max-w-md mx-auto">
                       {savedToPortal
                         ? `Your registration details have been saved in KingsBridge and opened in WhatsApp for ${CENTER_CONTACT.founderFullName} (${CENTER_CONTACT.phoneDisplay}).`
                         : `Your request is ready for WhatsApp (${CENTER_CONTACT.phoneDisplay}).`}
@@ -712,7 +714,7 @@ export function PublicView({
                       <button
                         type="button"
                         onClick={() => setSubmitted(false)}
-                        className="text-sm font-semibold text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+                        className="text-sm font-semibold text-kb-emerald-text underline underline-offset-4 cursor-pointer"
                       >
                         Submit another inquiry
                       </button>
@@ -722,47 +724,47 @@ export function PublicView({
                   <form onSubmit={handleSubmit} className="space-y-5">
                     <div className="grid sm:grid-cols-2 gap-4">
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#13201B]">Parent / Guardian Name *</span>
+                        <span className="text-xs font-medium text-kb-ink">Parent / Guardian Name *</span>
                         <input
                           type="text"
                           required
                           value={parentName}
                           onChange={(e) => setParentName(e.target.value)}
                           placeholder="e.g. Sarah Mitchell"
-                          className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A]"
+                          className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:ring-2 focus:ring-kb-emerald-border/30 focus:border-kb-emerald-border"
                         />
                       </label>
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#13201B]">Email Address *</span>
+                        <span className="text-xs font-medium text-kb-ink">Email Address *</span>
                         <input
                           type="email"
                           required
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="sarah@example.com"
-                          className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A]"
+                          className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:ring-2 focus:ring-kb-emerald-border/30 focus:border-kb-emerald-border"
                         />
                       </label>
                     </div>
 
                     <div className="grid sm:grid-cols-3 gap-4">
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#13201B]">Student Name *</span>
+                        <span className="text-xs font-medium text-kb-ink">Student Name *</span>
                         <input
                           type="text"
                           required
                           value={studentName}
                           onChange={(e) => setStudentName(e.target.value)}
                           placeholder="e.g. Chibesa"
-                          className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A]"
+                          className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:ring-2 focus:ring-kb-emerald-border/30 focus:border-kb-emerald-border"
                         />
                       </label>
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#13201B]">Grade / Level</span>
+                        <span className="text-xs font-medium text-kb-ink">Grade / Level</span>
                         <select
                           value={gradeLevel}
                           onChange={(e) => setGradeLevel(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A]"
+                          className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:ring-2 focus:ring-kb-emerald-border/30 focus:border-kb-emerald-border"
                         >
                           {LEARNER_LEVELS.map((y) => (
                             <option key={y} value={y}>{y}</option>
@@ -770,24 +772,24 @@ export function PublicView({
                         </select>
                       </label>
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#13201B]">Phone / WhatsApp</span>
+                        <span className="text-xs font-medium text-kb-ink">Phone / WhatsApp</span>
                         <input
                           type="tel"
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="+260 97 700 0000"
-                          className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A]"
+                          className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:ring-2 focus:ring-kb-emerald-border/30 focus:border-kb-emerald-border"
                         />
                       </label>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-4">
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#13201B]">Program of Interest</span>
+                        <span className="text-xs font-medium text-kb-ink">Program of Interest</span>
                         <select
                           value={subjectInterest}
                           onChange={(e) => setSubjectInterest(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A]"
+                          className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:ring-2 focus:ring-kb-emerald-border/30 focus:border-kb-emerald-border"
                         >
                           {courses.map((c) => (
                             <option key={c.id} value={c.title}>{c.title}</option>
@@ -796,11 +798,11 @@ export function PublicView({
                         </select>
                       </label>
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-[#13201B]">Preferred Mode</span>
+                        <span className="text-xs font-medium text-kb-ink">Preferred Mode</span>
                         <select
                           value={preferredMode}
                           onChange={(e) => setPreferredMode(e.target.value as ClassFormat)}
-                          className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A]"
+                          className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:ring-2 focus:ring-kb-emerald-border/30 focus:border-kb-emerald-border"
                         >
                           <option value="Hybrid">Hybrid (In-Center &amp; Online)</option>
                           <option value="Online Live">Online Live Classroom</option>
@@ -810,19 +812,19 @@ export function PublicView({
                     </div>
 
                     <label className="block space-y-1.5">
-                      <span className="text-xs font-medium text-[#13201B]">Exam Goals or Target Subjects</span>
+                      <span className="text-xs font-medium text-kb-ink">Exam Goals or Target Subjects</span>
                       <textarea
                         rows={3}
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         placeholder="Share whether the learner is in Grade 10–12, Form 1–6, or GCE and which topics need support."
-                        className="w-full px-3.5 py-2.5 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A]"
+                        className="w-full px-3.5 py-2.5 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:ring-2 focus:ring-kb-emerald-border/30 focus:border-kb-emerald-border"
                       />
                     </label>
 
                     {submitError && (
-                      <div className="p-3.5 rounded-md bg-[#FEF3F2] border border-[#B42318]/25 space-y-2">
-                        <p className="text-xs font-medium text-[#B42318]">{submitError}</p>
+                      <div className="p-3.5 rounded-md bg-kb-danger-soft border border-[#B42318]/25 space-y-2">
+                        <p className="text-xs font-medium text-kb-danger-text">{submitError}</p>
                         {lastWhatsAppUrl && (
                           <a
                             href={lastWhatsAppUrl}
@@ -884,8 +886,8 @@ export function PublicView({
       </main>
 
       {/* Quiet Footer */}
-      <footer className="bg-[#F9F9F7] border-t border-[#E2E5DE]">
-        <div className="max-w-7xl mx-auto px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 text-sm text-[#52605A]">
+      <footer className="bg-kb-canvas border-t border-kb-border">
+        <div className="max-w-7xl mx-auto px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 text-sm text-kb-muted">
           <div className="space-y-2">
             <img
               src={ASSETS.logoFull}
@@ -895,10 +897,10 @@ export function PublicView({
             <p className="text-xs">© {new Date().getFullYear()} KingsBridge Tuition Center · Monze, Zambia. Founded by {CENTER_CONTACT.founderFullName}.</p>
           </div>
           <div className="flex flex-wrap items-center gap-6 text-xs">
-            <a href="#programs" className="hover:text-[#13201B]">Programs</a>
-            <a href="#online-classes" className="hover:text-[#13201B]">Online Classes</a>
-            <a href="#tutors" className="hover:text-[#13201B]">Tutors</a>
-            <button type="button" onClick={isSignedIn ? onEnterPortal : onSignIn} className="hover:text-[#13201B] cursor-pointer">
+            <a href="#programs" className="hover:text-kb-ink">Programs</a>
+            <a href="#online-classes" className="hover:text-kb-ink">Online Classes</a>
+            <a href="#tutors" className="hover:text-kb-ink">Tutors</a>
+            <button type="button" onClick={isSignedIn ? onEnterPortal : onSignIn} className="hover:text-kb-ink cursor-pointer">
               {isSignedIn ? 'Open Portal' : 'Member Sign In'}
             </button>
           </div>

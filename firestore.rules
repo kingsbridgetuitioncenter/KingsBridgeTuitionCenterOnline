@@ -818,6 +818,8 @@ service cloud.firestore {
           && (
             (request.auth.uid == participantUid
               && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'color', 'handRaised', 'isTyping', 'updatedAt']))
+            || (isStaff() && request.auth.uid == participantUid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'color', 'handRaised', 'isTyping', 'canSpeak', 'updatedAt']))
             || (isStaff()
               && incoming().diff(existing()).affectedKeys().hasOnly(['canSpeak', 'forceMuted', 'removed', 'handRaised', 'updatedAt']))
           );

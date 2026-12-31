@@ -24,6 +24,7 @@ import {
   type QuizQuestion,
   type QuizSet,
 } from '../lib/eczQuizzes';
+import {ThemeToggle} from './ThemeToggle';
 import type {QuizAttempt, Student} from '../types';
 
 interface QuizzesViewProps {
@@ -366,11 +367,11 @@ export function QuizzesView({
         <>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 no-print">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-[#0F4C3A]">ECZ &amp; Form 1–6 Past-Paper Practice</p>
-              <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
+              <p className="text-xs font-medium text-kb-emerald-text">ECZ &amp; Form 1–6 Past-Paper Practice</p>
+              <h2 className="font-serif text-2xl font-semibold text-kb-ink">
                 Interactive quizzes &amp; printable study sheets
               </h2>
-              <p className="text-sm text-[#52605A]">
+              <p className="text-sm text-kb-muted">
                 {isSuperOrAdmin
                   ? 'Super Admin view — showing all subjects. Create or delete quizzes for any subject.'
                   : isRestrictedTutor
@@ -403,7 +404,7 @@ export function QuizzesView({
                 <button
                   type="button"
                   onClick={onBack}
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-[#52605A] hover:text-[#13201B] cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-kb-muted hover:text-kb-ink cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   Back to Website
@@ -413,13 +414,13 @@ export function QuizzesView({
           </div>
 
           {creatorSuccess && (
-            <div className="px-4 py-2.5 rounded-md bg-[#E8F0ED] border border-[#0F4C3A]/25 text-xs font-medium text-[#0F4C3A] no-print">
+            <div className="px-4 py-2.5 rounded-md bg-kb-emerald-soft border border-kb-emerald-border/25 text-xs font-medium text-kb-emerald-text no-print">
               {creatorSuccess}
             </div>
           )}
 
           {deleteError && (
-            <div className="px-4 py-2.5 rounded-md bg-[#FEF3F2] border border-[#B42318]/25 text-xs text-[#B42318] no-print">
+            <div className="px-4 py-2.5 rounded-md bg-kb-danger-soft border border-[#B42318]/25 text-xs text-kb-danger-text no-print">
               {deleteError}
             </div>
           )}
@@ -428,24 +429,24 @@ export function QuizzesView({
           {showCreator && isAuthenticated && isStaff && onCreateQuiz && (
             <form
               onSubmit={handleCreateSubmit}
-              className="bg-white border border-[#CBD0C8] rounded-lg p-5 sm:p-6 space-y-5 no-print"
+              className="bg-kb-surface border border-kb-border-strong rounded-lg p-5 sm:p-6 space-y-5 no-print"
             >
-              <div className="flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-3">
+              <div className="flex items-center justify-between gap-2 border-b border-kb-border pb-3">
                 <div>
-                  <h3 className="font-serif text-lg font-semibold text-[#13201B]">Set New ECZ Quiz</h3>
-                  <p className="text-xs text-[#52605A]">
+                  <h3 className="font-serif text-lg font-semibold text-kb-ink">Set New ECZ Quiz</h3>
+                  <p className="text-xs text-kb-muted">
                     Published immediately for students enrolled and paid in the selected subject.
                   </p>
                 </div>
               </div>
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <label className="space-y-1 text-xs font-medium text-[#13201B]">
+                <label className="space-y-1 text-xs font-medium text-kb-ink">
                   <span>Subject</span>
                   <select
                     value={resolvedQuizSubject}
                     onChange={(e) => setQuizSubject(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md bg-white focus:outline-none focus:border-[#0F4C3A]"
+                    className="w-full px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-surface focus:outline-none focus:border-kb-emerald-border"
                   >
                     {creatableSubjects.map((subj) => (
                       <option key={subj} value={subj}>
@@ -455,7 +456,7 @@ export function QuizzesView({
                   </select>
                 </label>
 
-                <label className="space-y-1 text-xs font-medium text-[#13201B] sm:col-span-2">
+                <label className="space-y-1 text-xs font-medium text-kb-ink sm:col-span-2">
                   <span>Quiz Title</span>
                   <input
                     type="text"
@@ -464,11 +465,11 @@ export function QuizzesView({
                     value={quizTitle}
                     onChange={(e) => setQuizTitle(e.target.value)}
                     placeholder="e.g., Grade 10 Biology — Cells & Osmosis Test"
-                    className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A]"
+                    className="w-full px-3 py-2 text-sm border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border"
                   />
                 </label>
 
-                <label className="space-y-1 text-xs font-medium text-[#13201B]">
+                <label className="space-y-1 text-xs font-medium text-kb-ink">
                   <span>Duration (min)</span>
                   <input
                     type="number"
@@ -476,11 +477,11 @@ export function QuizzesView({
                     max={180}
                     value={quizDuration}
                     onChange={(e) => setQuizDuration(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A]"
+                    className="w-full px-3 py-2 text-sm border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border"
                   />
                 </label>
 
-                <label className="space-y-1 text-xs font-medium text-[#13201B]">
+                <label className="space-y-1 text-xs font-medium text-kb-ink">
                   <span>Paper Code / Tag</span>
                   <input
                     type="text"
@@ -488,11 +489,11 @@ export function QuizzesView({
                     value={quizPaperCode}
                     onChange={(e) => setQuizPaperCode(e.target.value)}
                     placeholder="e.g., 5090/1"
-                    className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A]"
+                    className="w-full px-3 py-2 text-sm border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border"
                   />
                 </label>
 
-                <label className="space-y-1 text-xs font-medium text-[#13201B] sm:col-span-2">
+                <label className="space-y-1 text-xs font-medium text-kb-ink sm:col-span-2">
                   <span>Level / Grade</span>
                   <input
                     type="text"
@@ -500,14 +501,14 @@ export function QuizzesView({
                     value={quizLevel}
                     onChange={(e) => setQuizLevel(e.target.value)}
                     placeholder="e.g., Grade 10–12 · GCE"
-                    className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A]"
+                    className="w-full px-3 py-2 text-sm border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border"
                   />
                 </label>
               </div>
 
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[#13201B]">
+                  <p className="text-xs font-semibold text-kb-ink">
                     Questions ({draftQuestions.length})
                   </p>
                   {draftQuestions.length < 30 && (
@@ -516,7 +517,7 @@ export function QuizzesView({
                       onClick={() =>
                         setDraftQuestions((prev) => [...prev, makeBlankQuestion(prev.length + 1)])
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold border border-[#0F4C3A]/35 text-[#0F4C3A] bg-[#E8F0ED] rounded hover:bg-[#D5E6DF] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold border border-kb-emerald-border/35 text-kb-emerald-text bg-kb-emerald-soft rounded hover:bg-[#D5E6DF] cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       Add Question
@@ -527,10 +528,10 @@ export function QuizzesView({
                 {draftQuestions.map((dq, idx) => (
                   <div
                     key={dq.id}
-                    className="rounded-md border border-[#E2E5DE] bg-[#F9F9F7] p-4 space-y-3"
+                    className="rounded-md border border-kb-border bg-kb-canvas p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#0F4C3A]">
+                      <span className="text-xs font-semibold text-kb-emerald-text">
                         Question {idx + 1}
                       </span>
                       {draftQuestions.length > 1 && (
@@ -539,7 +540,7 @@ export function QuizzesView({
                           onClick={() =>
                             setDraftQuestions((prev) => prev.filter((item) => item.id !== dq.id))
                           }
-                          className="text-xs font-medium text-[#B42318] hover:underline cursor-pointer"
+                          className="text-xs font-medium text-kb-danger-text hover:underline cursor-pointer"
                         >
                           Remove
                         </button>
@@ -552,7 +553,7 @@ export function QuizzesView({
                       value={dq.prompt}
                       onChange={(e) => handleUpdateDraftQuestion(dq.id, {prompt: e.target.value})}
                       placeholder="Type the question..."
-                      className="w-full px-3 py-2 text-sm bg-white border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A]"
+                      className="w-full px-3 py-2 text-sm bg-kb-surface border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border"
                     />
 
                     <div className="grid sm:grid-cols-2 gap-2">
@@ -564,20 +565,20 @@ export function QuizzesView({
                           value={dq.options[optIdx]}
                           onChange={(e) => handleUpdateDraftOption(dq.id, optIdx, e.target.value)}
                           placeholder={`Option ${letter}${optIdx < 2 ? ' (required)' : ' (optional)'}`}
-                          className="px-3 py-1.5 text-sm bg-white border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A]"
+                          className="px-3 py-1.5 text-sm bg-kb-surface border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border"
                         />
                       ))}
                     </div>
 
                     <div className="grid sm:grid-cols-3 gap-2">
-                      <label className="space-y-1 text-xs font-medium text-[#13201B]">
+                      <label className="space-y-1 text-xs font-medium text-kb-ink">
                         <span>Correct Answer</span>
                         <select
                           value={dq.correctIndex}
                           onChange={(e) =>
                             handleUpdateDraftQuestion(dq.id, {correctIndex: Number(e.target.value)})
                           }
-                          className="w-full px-3 py-1.5 text-sm bg-white border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A]"
+                          className="w-full px-3 py-1.5 text-sm bg-kb-surface border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border"
                         >
                           <option value={0}>Option A</option>
                           <option value={1}>Option B</option>
@@ -585,7 +586,7 @@ export function QuizzesView({
                           <option value={3}>Option D</option>
                         </select>
                       </label>
-                      <label className="space-y-1 text-xs font-medium text-[#13201B] sm:col-span-2">
+                      <label className="space-y-1 text-xs font-medium text-kb-ink sm:col-span-2">
                         <span>Explanation (shown after marking)</span>
                         <input
                           type="text"
@@ -595,7 +596,7 @@ export function QuizzesView({
                             handleUpdateDraftQuestion(dq.id, {explanation: e.target.value})
                           }
                           placeholder="Optional working or short explanation..."
-                          className="w-full px-3 py-1.5 text-sm bg-white border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A]"
+                          className="w-full px-3 py-1.5 text-sm bg-kb-surface border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border"
                         />
                       </label>
                     </div>
@@ -604,16 +605,16 @@ export function QuizzesView({
               </div>
 
               {creatorError && (
-                <div className="px-3 py-2 rounded bg-[#FEF3F2] border border-[#B42318]/25 text-xs text-[#B42318]">
+                <div className="px-3 py-2 rounded bg-kb-danger-soft border border-[#B42318]/25 text-xs text-kb-danger-text">
                   {creatorError}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E5DE]">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-kb-border">
                 <button
                   type="button"
                   onClick={() => setShowCreator(false)}
-                  className="px-4 py-2 text-xs font-medium border border-[#E2E5DE] text-[#13201B] rounded-md hover:bg-[#F9F9F7] cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium border border-kb-border text-kb-ink rounded-md hover:bg-kb-canvas cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -629,7 +630,7 @@ export function QuizzesView({
           )}
 
           {subjectTabs.length > 1 && (
-            <div className="flex items-center gap-1 p-1 bg-[#F1F2EE] rounded-md overflow-x-auto no-print">
+            <div className="flex items-center gap-1 p-1 bg-kb-subtle rounded-md overflow-x-auto no-print">
               {subjectTabs.map((subj) => (
                 <button
                   key={subj}
@@ -637,8 +638,8 @@ export function QuizzesView({
                   onClick={() => setSubjectFilter(subj)}
                   className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     effectiveFilter === subj
-                      ? 'bg-white text-[#13201B] shadow-xs'
-                      : 'text-[#52605A] hover:text-[#13201B]'
+                      ? 'bg-kb-surface text-kb-ink shadow-xs'
+                      : 'text-kb-muted hover:text-kb-ink'
                   }`}
                 >
                   {subj}
@@ -648,7 +649,7 @@ export function QuizzesView({
           )}
 
           {filteredSets.length === 0 ? (
-            <div className="bg-white border border-[#E2E5DE] rounded-lg p-6 text-sm text-[#52605A] no-print">
+            <div className="bg-kb-surface border border-kb-border rounded-lg p-6 text-sm text-kb-muted no-print">
               {isRestrictedTutor && assignedSubjects.length === 0
                 ? 'No subjects are assigned to your tutor account yet. Ask Mr. Lovewell Moonze or Levas Kamwajo to assign your subjects so you can view and set quizzes.'
                 : isStudentView && activePaidSubjects.length === 0
@@ -664,19 +665,19 @@ export function QuizzesView({
                 return (
                   <div
                     key={quiz.id}
-                    className="bg-white border border-[#E2E5DE] rounded-lg p-6 flex flex-col justify-between gap-5"
+                    className="bg-kb-surface border border-kb-border rounded-lg p-6 flex flex-col justify-between gap-5"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs text-[#52605A]">
+                        <p className="text-xs text-kb-muted">
                           {quiz.subject} · {quiz.paperCode} · {quiz.level}
                         </p>
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#F1F2EE] text-[#52605A] whitespace-nowrap shrink-0">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-kb-subtle text-kb-muted whitespace-nowrap shrink-0">
                           {quiz.isCustom ? `Set by ${quiz.createdByName || 'Tutor'}` : 'Built-in'}
                         </span>
                       </div>
-                      <h3 className="font-serif text-lg font-semibold text-[#13201B]">{quiz.title}</h3>
-                      <p className="text-xs text-[#52605A] tabular-nums">
+                      <h3 className="font-serif text-lg font-semibold text-kb-ink">{quiz.title}</h3>
+                      <p className="text-xs text-kb-muted tabular-nums">
                         {quiz.questions.length} questions · ~{quiz.durationMinutes} min
                       </p>
                     </div>
@@ -695,9 +696,9 @@ export function QuizzesView({
                             handleStart(quiz);
                             window.setTimeout(() => window.print(), 180);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[#E2E5DE] text-[#13201B] bg-white rounded-md hover:bg-[#F9F9F7] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-kb-border text-kb-ink bg-kb-surface rounded-md hover:bg-kb-canvas cursor-pointer"
                         >
-                          <Printer className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                          <Printer className="w-3.5 h-3.5 text-kb-emerald-text" />
                           Print Sheet
                         </button>
                       </div>
@@ -716,7 +717,7 @@ export function QuizzesView({
                               type="button"
                               disabled={deleting}
                               onClick={() => setConfirmDeleteId(null)}
-                              className="px-2 py-1.5 text-[11px] text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                              className="px-2 py-1.5 text-[11px] text-kb-muted hover:text-kb-ink cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -725,7 +726,7 @@ export function QuizzesView({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(quiz.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B42318] bg-[#FEF3F2] border border-[#B42318]/25 rounded-md hover:bg-[#FEE4E2] cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-kb-danger-text bg-kb-danger-soft border border-[#B42318]/25 rounded-md hover:bg-kb-danger-soft-alt cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             Delete
@@ -740,12 +741,12 @@ export function QuizzesView({
           )}
 
           {visibleAttempts.length > 0 && (
-            <section className="bg-white border border-[#E2E5DE] rounded-lg overflow-x-auto no-print">
-              <div className="px-5 py-4 border-b border-[#E2E5DE]">
-                <h3 className="font-serif text-base font-semibold text-[#13201B]">Recent Quiz Attempts</h3>
+            <section className="bg-kb-surface border border-kb-border rounded-lg overflow-x-auto no-print">
+              <div className="px-5 py-4 border-b border-kb-border">
+                <h3 className="font-serif text-base font-semibold text-kb-ink">Recent Quiz Attempts</h3>
               </div>
               <table className="w-full text-sm text-left">
-                <thead className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-xs font-medium text-[#52605A]">
+                <thead className="bg-kb-canvas border-b border-kb-border text-xs font-medium text-kb-muted">
                   <tr>
                     <th className="px-4 py-3">Learner</th>
                     <th className="px-4 py-3">Quiz</th>
@@ -756,12 +757,12 @@ export function QuizzesView({
                 <tbody className="divide-y divide-[#E2E5DE]">
                   {visibleAttempts.slice(0, 10).map((att) => (
                     <tr key={att.id}>
-                      <td className="px-4 py-3 font-medium text-[#13201B]">{att.studentName}</td>
-                      <td className="px-4 py-3 text-[#52605A]">{att.quizTitle}</td>
+                      <td className="px-4 py-3 font-medium text-kb-ink">{att.studentName}</td>
+                      <td className="px-4 py-3 text-kb-muted">{att.quizTitle}</td>
                       <td className="px-4 py-3 text-right font-mono tabular-nums">
                         {att.score}/{att.totalQuestions}
                       </td>
-                      <td className="px-4 py-3 font-medium text-[#0F4C3A]">{att.eczGrade}</td>
+                      <td className="px-4 py-3 font-medium text-kb-emerald-text">{att.eczGrade}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -772,7 +773,7 @@ export function QuizzesView({
       ) : (
         <div className="space-y-6 print-sheet">
           {/* Print-only worksheet header */}
-          <div className="print-only border-b-2 border-[#0F4C3A] pb-4 mb-6">
+          <div className="print-only border-b-2 border-kb-emerald-border pb-4 mb-6">
             <div className="flex items-center gap-3">
               <img
                 src={ASSETS.logoMark}
@@ -780,34 +781,34 @@ export function QuizzesView({
                 className="w-10 h-10 object-contain shrink-0"
               />
               <div>
-                <h1 className="font-serif text-2xl font-semibold text-[#13201B]">
+                <h1 className="font-serif text-2xl font-semibold text-kb-ink">
                   KingsBridge Tuition Center — Monze, Zambia
                 </h1>
-                <p className="text-xs text-[#52605A]">
+                <p className="text-xs text-kb-muted">
                   Founder: {CENTER_CONTACT.founderFullName} · {CENTER_CONTACT.phoneDisplay} · {selectedSet.paperCode} ({selectedSet.level})
                 </p>
               </div>
             </div>
-            <h2 className="font-serif text-lg font-semibold text-[#13201B] mt-2">{selectedSet.title}</h2>
-            <div className="mt-4 grid grid-cols-3 gap-4 text-xs text-[#13201B]">
+            <h2 className="font-serif text-lg font-semibold text-kb-ink mt-2">{selectedSet.title}</h2>
+            <div className="mt-4 grid grid-cols-3 gap-4 text-xs text-kb-ink">
               <p>Learner Name: ________________________</p>
               <p>Date: ______________</p>
               <p>Score: ______ / {selectedSet.questions.length}</p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E5DE] pb-4 no-print">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-kb-border pb-4 no-print">
             <div>
               <button
                 type="button"
                 onClick={handleCloseQuiz}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#52605A] hover:text-[#13201B] mb-2 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-kb-muted hover:text-kb-ink mb-2 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 All ECZ Quizzes
               </button>
-              <h2 className="font-serif text-2xl font-semibold text-[#13201B]">{selectedSet.title}</h2>
-              <p className="text-xs text-[#52605A]">
+              <h2 className="font-serif text-2xl font-semibold text-kb-ink">{selectedSet.title}</h2>
+              <p className="text-xs text-kb-muted">
                 {selectedSet.paperCode} · {selectedSet.level} · {Object.keys(answers).length}/{selectedSet.questions.length} answered
               </p>
             </div>
@@ -816,16 +817,16 @@ export function QuizzesView({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                <Printer className="w-3.5 h-3.5 text-kb-emerald-text" />
                 Print Practice Sheet
               </button>
               {submitted && (
                 <button
                   type="button"
                   onClick={() => handleStart(selectedSet)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-[#E2E5DE] bg-white text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Retry Quiz
@@ -839,11 +840,11 @@ export function QuizzesView({
             const total = selectedSet.questions.length;
             const eczGrade = calculateEczGrade(score, total);
             return (
-              <div className="bg-[#E8F0ED] border border-[#0F4C3A]/20 rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
+              <div className="bg-kb-emerald-soft border border-kb-emerald-border/20 rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-[#0F4C3A]">Result &amp; ECZ Grade</p>
-                  <h3 className="font-serif text-2xl font-semibold text-[#13201B]">{eczGrade}</h3>
-                  <p className="text-xs text-[#52605A]">
+                  <p className="text-xs font-medium text-kb-emerald-text">Result &amp; ECZ Grade</p>
+                  <h3 className="font-serif text-2xl font-semibold text-kb-ink">{eczGrade}</h3>
+                  <p className="text-xs text-kb-muted">
                     {saving
                       ? 'Saving score to your portal...'
                       : savedNotice
@@ -853,7 +854,7 @@ export function QuizzesView({
                           : 'Sign in to save practice scores to your student portal.'}
                   </p>
                 </div>
-                <p className="font-mono text-3xl font-semibold text-[#0F4C3A] tabular-nums">
+                <p className="font-mono text-3xl font-semibold text-kb-emerald-text tabular-nums">
                   {score} / {total}
                 </p>
               </div>
@@ -865,9 +866,9 @@ export function QuizzesView({
               const chosen = answers[q.id];
               const isCorrect = submitted && chosen === q.correctIndex;
               return (
-                <div key={q.id} className="bg-white border border-[#E2E5DE] rounded-lg p-5 space-y-4">
-                  <p className="text-sm font-semibold text-[#13201B]">
-                    <span className="font-mono text-[#9C7125] mr-2">{idx + 1}.</span>
+                <div key={q.id} className="bg-kb-surface border border-kb-border rounded-lg p-5 space-y-4">
+                  <p className="text-sm font-semibold text-kb-ink">
+                    <span className="font-mono text-kb-brass-text mr-2">{idx + 1}.</span>
                     {q.prompt}
                   </p>
                   <div className="grid sm:grid-cols-2 gap-2.5">
@@ -883,12 +884,12 @@ export function QuizzesView({
                           onClick={() => setAnswers((prev) => ({...prev, [q.id]: optIdx}))}
                           className={`text-left px-3.5 py-2.5 text-sm rounded-md border transition-colors cursor-pointer disabled:cursor-default ${
                             showRight
-                              ? 'border-[#0F4C3A] bg-[#E8F0ED] text-[#0F4C3A] font-medium'
+                              ? 'border-kb-emerald-border bg-kb-emerald-soft text-kb-emerald-text font-medium'
                               : showWrong
-                                ? 'border-[#B42318] bg-[#FEE4E2] text-[#B42318]'
+                                ? 'border-[#B42318] bg-kb-danger-soft-alt text-kb-danger-text'
                                 : active
-                                  ? 'border-[#0F4C3A] bg-[#F1F2EE] text-[#13201B] font-medium'
-                                  : 'border-[#E2E5DE] bg-white text-[#13201B] hover:bg-[#F9F9F7]'
+                                  ? 'border-kb-emerald-border bg-kb-subtle text-kb-ink font-medium'
+                                  : 'border-kb-border bg-kb-surface text-kb-ink hover:bg-kb-canvas'
                           }`}
                         >
                           {String.fromCharCode(65 + optIdx)}. {opt}
@@ -896,18 +897,18 @@ export function QuizzesView({
                       );
                     })}
                   </div>
-                  <div className="print-only pt-2 border-t border-dashed border-[#E2E5DE] text-[11px] text-[#52605A]">
+                  <div className="print-only pt-2 border-t border-dashed border-kb-border text-[11px] text-kb-muted">
                     Working / Answer: ________________________________________________________________
                   </div>
                   {submitted && (
-                    <div className="flex items-start gap-2 text-xs text-[#52605A] pt-2 border-t border-[#E2E5DE] no-print">
+                    <div className="flex items-start gap-2 text-xs text-kb-muted pt-2 border-t border-kb-border no-print">
                       {isCorrect ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#0F4C3A] shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-kb-emerald-text shrink-0 mt-0.5" />
                       ) : (
-                        <XCircle className="w-4 h-4 text-[#B42318] shrink-0 mt-0.5" />
+                        <XCircle className="w-4 h-4 text-kb-danger-text shrink-0 mt-0.5" />
                       )}
                       <span>
-                        <strong className="text-[#13201B]">{isCorrect ? 'Correct.' : 'Explanation:'}</strong>{' '}
+                        <strong className="text-kb-ink">{isCorrect ? 'Correct.' : 'Explanation:'}</strong>{' '}
                         {q.explanation || 'Review this topic with your tutor.'}
                       </span>
                     </div>
@@ -919,7 +920,7 @@ export function QuizzesView({
 
           {!submitted && (
             <div className="flex items-center justify-between pt-2 no-print">
-              <p className="text-xs text-[#52605A]">
+              <p className="text-xs text-kb-muted">
                 {Object.keys(answers).length < selectedSet.questions.length
                   ? 'You can submit once all questions are answered.'
                   : 'All questions answered — ready to mark.'}
@@ -941,8 +942,8 @@ export function QuizzesView({
 
   if (standalone) {
     return (
-      <div className="min-h-screen bg-[#F9F9F7] text-[#13201B]">
-        <header className="sticky top-0 z-30 h-16 bg-white border-b border-[#E2E5DE] px-4 sm:px-6 flex items-center justify-between gap-3 no-print">
+      <div className="min-h-screen bg-kb-canvas text-kb-ink">
+        <header className="sticky top-0 z-30 h-16 bg-kb-surface border-b border-kb-border px-4 sm:px-6 flex items-center justify-between gap-3 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -954,7 +955,7 @@ export function QuizzesView({
                 }
               }}
               aria-label="Go back"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#13201B] bg-[#F9F9F7] border border-[#CBD0C8] rounded-md hover:bg-[#E8F0ED] hover:border-[#0F4C3A] hover:text-[#0F4C3A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-kb-ink bg-kb-canvas border border-kb-border-strong rounded-md hover:bg-kb-emerald-soft hover:border-kb-emerald-border hover:text-kb-emerald-text transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span>Back</span>
@@ -962,19 +963,20 @@ export function QuizzesView({
             <button
               type="button"
               onClick={() => onBack?.()}
-              className="font-serif text-lg sm:text-xl font-semibold tracking-tight text-[#13201B] cursor-pointer whitespace-nowrap"
+              className="font-serif text-lg sm:text-xl font-semibold tracking-tight text-kb-ink cursor-pointer whitespace-nowrap"
             >
               KingsBridge
             </button>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden sm:inline text-xs text-[#52605A]">Monze, Zambia · ECZ Practice Center</span>
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <span className="hidden sm:inline text-xs text-kb-muted">Monze, Zambia · ECZ Practice Center</span>
+            <ThemeToggle />
             {isAuthenticated && onSignOut && (
               <button
                 type="button"
                 onClick={onSignOut}
                 aria-label="Log out"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B42318] sm:text-[#B42318] sm:bg-[#FEF3F2] border border-[#B42318]/30 rounded-md hover:bg-[#912018] sm:hover:bg-[#FEE4E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B42318] sm:text-kb-danger-text sm:bg-kb-danger-soft border border-[#B42318]/30 rounded-md hover:bg-[#912018] sm:hover:bg-kb-danger-soft-alt transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5 shrink-0" />
                 <span>Log Out</span>

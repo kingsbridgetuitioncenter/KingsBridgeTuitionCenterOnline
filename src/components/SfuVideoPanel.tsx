@@ -583,6 +583,7 @@ export function SfuVideoPanel({
     setLocalVideoVersion((v) => v + 1);
   }, []);
 
+  const hasRemoteTiles = remoteTiles.length > 0;
   useEffect(() => {
     const el = localVideoRef.current;
     const stream = localPreviewStreamRef.current;
@@ -596,7 +597,7 @@ export function SfuVideoPanel({
         el.srcObject = null;
       }
     }
-  }, [localVideoVersion, inCall, watchOnly, camOff, sharingScreen]);
+  }, [localVideoVersion, inCall, watchOnly, camOff, sharingScreen, hasRemoteTiles]);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current !== null) {
@@ -2365,7 +2366,7 @@ export function SfuVideoPanel({
       )}
 
       {recordingNotice && (
-        <div className="px-4 py-2 bg-[#FDF4E3] border-b border-[#9C7125]/40 text-xs font-medium text-[#7A5616] flex items-center justify-between gap-2">
+        <div className="px-4 py-2 bg-kb-brass-soft-alt border-b border-[#9C7125]/40 text-xs font-medium text-kb-brass-dark flex items-center justify-between gap-2">
           <span>{recordingNotice}</span>
           <button
             type="button"
@@ -2379,7 +2380,7 @@ export function SfuVideoPanel({
       )}
 
       {recordingError && (
-        <div className="px-4 py-2 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#B42318] flex items-center justify-between gap-2">
+        <div className="px-4 py-2 bg-kb-danger-soft border-b border-[#B42318]/30 text-xs font-medium text-kb-danger-text flex items-center justify-between gap-2">
           <span>{recordingError}</span>
           <button
             type="button"
@@ -2393,7 +2394,7 @@ export function SfuVideoPanel({
       )}
 
       {savedRecording && (
-        <div className="px-4 py-2.5 bg-[#E8F0ED] border-b border-[#0F4C3A]/25 text-xs text-[#0F4C3A] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 bg-kb-emerald-soft border-b border-kb-emerald-border/25 text-xs text-kb-emerald-text flex flex-wrap items-center justify-between gap-2">
           <span>
             {savedRecording.downloadTriggered ? (
               <>
@@ -2458,7 +2459,7 @@ export function SfuVideoPanel({
       )}
 
       {backendMissing && (
-        <div className="px-4 py-2.5 bg-[#FDF4E3] border-b border-[#9C7125]/40 text-xs font-medium text-[#7A5616] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 bg-kb-brass-soft-alt border-b border-[#9C7125]/40 text-xs font-medium text-kb-brass-dark flex flex-wrap items-center justify-between gap-2">
           <span>
             Cloudflare SFU endpoints (<code>/api/rooms/{roomId}/sfu/*</code>) are temporarily
             unavailable on <code>vptu-live-classroom</code>. Please retry connecting to SFU.
@@ -2476,13 +2477,13 @@ export function SfuVideoPanel({
       )}
 
       {partialNotice && (
-        <div className="px-4 py-2 bg-[#FDF4E3] border-b border-[#9C7125]/30 text-xs font-medium text-[#7A5616]">
+        <div className="px-4 py-2 bg-kb-brass-soft-alt border-b border-[#9C7125]/30 text-xs font-medium text-kb-brass-dark">
           {partialNotice}
         </div>
       )}
 
       {errorMsg && (
-        <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#B42318] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 bg-kb-danger-soft border-b border-[#B42318]/30 text-xs font-medium text-kb-danger-text flex flex-wrap items-center justify-between gap-2">
           <span>{errorMsg}</span>
           {canRetrySfu && !backendMissing && (
             <button
@@ -2499,15 +2500,15 @@ export function SfuVideoPanel({
       )}
 
       {endedNotice && !inCall && (
-        <div className="px-4 py-2.5 bg-[#E8F0ED] border-b border-[#0F4C3A]/20 text-xs font-medium text-[#0F4C3A]">
+        <div className="px-4 py-2.5 bg-kb-emerald-soft border-b border-kb-emerald-border/20 text-xs font-medium text-kb-emerald-text">
           {endedNotice}
         </div>
       )}
 
       {!inCall ? (
         <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
-          <div className="max-w-md w-full bg-white rounded-xl p-6 sm:p-8 text-center space-y-5 shadow-lg">
-            <div className="w-14 h-14 mx-auto rounded-full bg-[#FDF4E3] text-[#7A5616] flex items-center justify-center">
+          <div className="max-w-md w-full bg-kb-surface rounded-xl p-6 sm:p-8 text-center space-y-5 shadow-lg">
+            <div className="w-14 h-14 mx-auto rounded-full bg-kb-brass-soft-alt text-kb-brass-dark flex items-center justify-center">
               {isStaff ? <Radio className="w-7 h-7" /> : <Eye className="w-7 h-7" />}
             </div>
 
@@ -2517,12 +2518,12 @@ export function SfuVideoPanel({
                   <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#0F4C3A] text-white rounded">
                     Cloudflare SFU
                   </span>
-                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
+                  <h2 className="font-serif text-2xl font-semibold text-kb-ink">
                     Join {subject} Live
                   </h2>
-                  <p className="text-sm text-[#52605A]">
+                  <p className="text-sm text-kb-muted">
                     Sign in to join the live classroom for{' '}
-                    <strong className="text-[#13201B]">{courseTitle}</strong>.
+                    <strong className="text-kb-ink">{courseTitle}</strong>.
                   </p>
                 </div>
                 {onSignIn && (
@@ -2538,10 +2539,10 @@ export function SfuVideoPanel({
               </>
             ) : !workerUrl ? (
               <div className="space-y-2">
-                <h2 className="font-serif text-xl font-semibold text-[#13201B]">
+                <h2 className="font-serif text-xl font-semibold text-kb-ink">
                   SFU Worker URL Not Set
                 </h2>
-                <p className="text-sm text-[#52605A]">
+                <p className="text-sm text-kb-muted">
                   Set the public <code>VITE_SFU_WORKER_URL</code> environment variable to enable
                   Cloudflare SFU for live classroom video.
                 </p>
@@ -2552,10 +2553,10 @@ export function SfuVideoPanel({
                   <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#0F4C3A] text-white rounded">
                     Cloudflare SFU
                   </span>
-                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
+                  <h2 className="font-serif text-2xl font-semibold text-kb-ink">
                     Go Live — {subject}
                   </h2>
-                  <p className="text-sm text-[#52605A]">
+                  <p className="text-sm text-kb-muted">
                     Upload once to Cloudflare SFU so 50+ students can watch without peer-to-peer
                     mesh load.
                   </p>
@@ -2574,7 +2575,7 @@ export function SfuVideoPanel({
                     type="button"
                     disabled={joining}
                     onClick={() => void handleStartPresenter(true)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#0F4C3A]/30 text-[#0F4C3A] bg-[#F9F9F7] rounded-lg hover:bg-[#E8F0ED] disabled:opacity-60 cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-kb-emerald-border/30 text-kb-emerald-text bg-kb-canvas rounded-lg hover:bg-kb-emerald-soft disabled:opacity-60 cursor-pointer"
                   >
                     <Mic className="w-4 h-4" />
                     Start Broadcast — Voice Only
@@ -2583,7 +2584,7 @@ export function SfuVideoPanel({
                     type="button"
                     disabled={joining}
                     onClick={() => void handleJoinViewer()}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#E2E5DE] text-[#13201B] bg-[#F9F9F7] rounded-lg hover:bg-[#F1F2EE] disabled:opacity-60 cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-kb-border text-kb-ink bg-kb-canvas rounded-lg hover:bg-kb-subtle disabled:opacity-60 cursor-pointer"
                   >
                     <Eye className="w-4 h-4" />
                     Join as Viewer
@@ -2596,10 +2597,10 @@ export function SfuVideoPanel({
                   <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#0F4C3A] text-white rounded">
                     Cloudflare SFU
                   </span>
-                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
+                  <h2 className="font-serif text-2xl font-semibold text-kb-ink">
                     Join {subject} Live
                   </h2>
-                  <p className="text-sm text-[#52605A]">
+                  <p className="text-sm text-kb-muted">
                     You will join with your <strong>microphone off</strong> and{' '}
                     <strong>camera off</strong>. Raise your hand to ask your tutor for permission to
                     speak.
@@ -2697,7 +2698,7 @@ export function SfuVideoPanel({
             (featuredRemoteTile && (hasPublishedCam || sharingScreen))) && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
               {featuredRemoteTile && (hasPublishedCam || sharingScreen) && (
-                <div className="relative bg-[#0D1713] border border-[#0F4C3A] rounded-lg overflow-hidden aspect-video flex items-center justify-center">
+                <div className="relative bg-[#0D1713] border border-kb-emerald-border rounded-lg overflow-hidden aspect-video flex items-center justify-center">
                   <video
                     ref={localVideoRef}
                     autoPlay
@@ -3057,17 +3058,17 @@ export function SfuVideoPanel({
           aria-labelledby="record-confirm-title"
           className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
         >
-          <div className="max-w-md w-full bg-white rounded-xl shadow-xl border border-[#E2E5DE] p-6 space-y-4 text-[#13201B]">
+          <div className="max-w-md w-full bg-kb-surface rounded-xl shadow-xl border border-kb-border p-6 space-y-4 text-kb-ink">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full bg-[#FEF3F2] text-[#B42318] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-full bg-kb-danger-soft text-kb-danger-text flex items-center justify-center shrink-0">
                   <Disc className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 id="record-confirm-title" className="font-serif text-lg font-semibold">
                     Start Classroom Recording?
                   </h3>
-                  <p className="text-xs text-[#52605A]">
+                  <p className="text-xs text-kb-muted">
                     {subject} · {courseTitle}
                   </p>
                 </div>
@@ -3076,32 +3077,32 @@ export function SfuVideoPanel({
                 type="button"
                 onClick={() => setShowRecordConfirm(false)}
                 aria-label="Close confirmation"
-                className="p-1 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                className="p-1 text-kb-muted hover:text-kb-ink cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {!recordingFormat.supported ? (
-              <div className="p-3 rounded-lg bg-[#FEF3F2] border border-[#B42318]/25 text-xs text-[#B42318]">
+              <div className="p-3 rounded-lg bg-kb-danger-soft border border-[#B42318]/25 text-xs text-kb-danger-text">
                 {recordingFormat.reason || 'This browser cannot record classroom video.'}
               </div>
             ) : (
-              <div className="space-y-2.5 text-xs text-[#52605A] leading-relaxed">
+              <div className="space-y-2.5 text-xs text-kb-muted leading-relaxed">
                 <p>
-                  This records <strong className="text-[#13201B]">tutor &amp; student audio and video</strong>,{' '}
-                  <strong className="text-[#13201B]">screen sharing</strong>, and the{' '}
-                  <strong className="text-[#13201B]">shared whiteboard / PDF lesson pages</strong> into one file.
+                  This records <strong className="text-kb-ink">tutor &amp; student audio and video</strong>,{' '}
+                  <strong className="text-kb-ink">screen sharing</strong>, and the{' '}
+                  <strong className="text-kb-ink">shared whiteboard / PDF lesson pages</strong> into one file.
                 </p>
                 <p>
-                  A sticky <strong className="text-[#912018]">Recording in progress</strong> banner will appear
+                  A sticky <strong className="text-kb-danger-dark">Recording in progress</strong> banner will appear
                   immediately for every participant (including students who join late).
                 </p>
                 <p>
                   When stopped, the file (<strong>{recordingFormat.label}</strong>) downloads directly to your
                   device — it is not uploaded to cloud storage.
                 </p>
-                <div className="p-2.5 rounded-lg bg-[#FDF4E3] border border-[#9C7125]/30 text-[#7A5616]">
+                <div className="p-2.5 rounded-lg bg-kb-brass-soft-alt border border-[#9C7125]/30 text-kb-brass-dark">
                   <strong>Device &amp; memory note:</strong> Keep this browser tab open and the screen awake.
                   Mobile browsers (Android Chrome / iPhone Safari) may interrupt recording if you lock your phone
                   or switch apps, and long recordings use significant browser memory.
@@ -3113,7 +3114,7 @@ export function SfuVideoPanel({
               <button
                 type="button"
                 onClick={() => setShowRecordConfirm(false)}
-                className="px-3.5 py-2 text-xs font-semibold text-[#52605A] bg-[#F1F2EE] rounded-lg hover:bg-[#E2E5DE] cursor-pointer"
+                className="px-3.5 py-2 text-xs font-semibold text-kb-muted bg-kb-subtle rounded-lg hover:bg-kb-border cursor-pointer"
               >
                 Cancel
               </button>
@@ -3140,17 +3141,17 @@ export function SfuVideoPanel({
           aria-labelledby="exit-confirm-title"
           className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
         >
-          <div className="max-w-md w-full bg-white rounded-xl shadow-xl border border-[#E2E5DE] p-6 space-y-4 text-[#13201B]">
+          <div className="max-w-md w-full bg-kb-surface rounded-xl shadow-xl border border-kb-border p-6 space-y-4 text-kb-ink">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full bg-[#FEF3F2] text-[#B42318] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-full bg-kb-danger-soft text-kb-danger-text flex items-center justify-center shrink-0">
                   <PhoneOff className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 id="exit-confirm-title" className="font-serif text-lg font-semibold">
                     Leave or End Live Class?
                   </h3>
-                  <p className="text-xs text-[#52605A]">
+                  <p className="text-xs text-kb-muted">
                     {subject} · {courseTitle}
                   </p>
                 </div>
@@ -3159,15 +3160,15 @@ export function SfuVideoPanel({
                 type="button"
                 onClick={() => setShowExitConfirm(false)}
                 aria-label="Close exit options"
-                className="p-1 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                className="p-1 text-kb-muted hover:text-kb-ink cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-2 text-xs text-[#52605A] leading-relaxed">
+            <div className="space-y-2 text-xs text-kb-muted leading-relaxed">
               {activeCoHosts.length > 0 ? (
-                <div className="p-2.5 rounded-lg bg-[#E8F0ED] border border-[#0F4C3A]/20 text-[#0F4C3A]">
+                <div className="p-2.5 rounded-lg bg-kb-emerald-soft border border-kb-emerald-border/20 text-kb-emerald-text">
                   <strong>
                     {activeCoHosts.length === 1
                       ? `${activeCoHosts[0].name} is still hosting`
@@ -3177,13 +3178,13 @@ export function SfuVideoPanel({
                 </div>
               ) : (
                 <p>
-                  Choose <strong className="text-[#13201B]">Leave Class</strong> to step out while keeping
-                  the room open, or <strong className="text-[#912018]">End for Everyone</strong> to close
+                  Choose <strong className="text-kb-ink">Leave Class</strong> to step out while keeping
+                  the room open, or <strong className="text-kb-danger-dark">End for Everyone</strong> to close
                   the live session for all students.
                 </p>
               )}
               {recordingActive && (
-                <p className="text-[#912018] font-medium">
+                <p className="text-kb-danger-dark font-medium">
                   Your active recording will stop and save to your device before exiting.
                 </p>
               )}
@@ -3193,7 +3194,7 @@ export function SfuVideoPanel({
               <button
                 type="button"
                 onClick={() => setShowExitConfirm(false)}
-                className="px-3.5 py-2 text-xs font-semibold text-[#52605A] bg-[#F1F2EE] rounded-lg hover:bg-[#E2E5DE] cursor-pointer"
+                className="px-3.5 py-2 text-xs font-semibold text-kb-muted bg-kb-subtle rounded-lg hover:bg-kb-border cursor-pointer"
               >
                 Cancel
               </button>
@@ -3203,7 +3204,7 @@ export function SfuVideoPanel({
                   setShowExitConfirm(false);
                   void closePeerAndTracks(true, false);
                 }}
-                className="px-3.5 py-2 text-xs font-semibold text-[#0F4C3A] bg-[#E8F0ED] border border-[#0F4C3A]/25 rounded-lg hover:bg-[#D5E5DE] cursor-pointer"
+                className="px-3.5 py-2 text-xs font-semibold text-kb-emerald-text bg-kb-emerald-soft border border-kb-emerald-border/25 rounded-lg hover:bg-[#D5E5DE] cursor-pointer"
               >
                 Leave Class
               </button>

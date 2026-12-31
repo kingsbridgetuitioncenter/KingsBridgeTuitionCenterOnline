@@ -1880,7 +1880,7 @@ export function BuiltInVideoPanel({
       )}
 
       {inCall && failedCount > 0 && connectedCount === 0 && (
-        <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#912018] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 bg-kb-danger-soft border-b border-[#B42318]/30 text-xs font-medium text-kb-danger-dark flex flex-wrap items-center justify-between gap-2">
           <span>
             {turnConfig.turnConfigured
               ? 'Audio/video could not connect after direct and TURN relay retries. Open Diagnostics to check candidate gathering.'
@@ -1898,23 +1898,23 @@ export function BuiltInVideoPanel({
       )}
 
       {errorMsg && (
-        <div className="px-4 py-2.5 bg-[#FEF3F2] border-b border-[#B42318]/30 text-xs font-medium text-[#B42318]">
+        <div className="px-4 py-2.5 bg-kb-danger-soft border-b border-[#B42318]/30 text-xs font-medium text-kb-danger-text">
           {errorMsg}
         </div>
       )}
 
       {endedNotice && !inCall && (
-        <div className="px-4 py-2.5 bg-[#E8F0ED] border-b border-[#0F4C3A]/20 text-xs font-medium text-[#0F4C3A]">
+        <div className="px-4 py-2.5 bg-kb-emerald-soft border-b border-kb-emerald-border/20 text-xs font-medium text-kb-emerald-text">
           {endedNotice}
         </div>
       )}
 
       {!inCall ? (
         <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
-          <div className="max-w-md w-full bg-white rounded-xl p-6 sm:p-8 text-center space-y-5 shadow-lg">
+          <div className="max-w-md w-full bg-kb-surface rounded-xl p-6 sm:p-8 text-center space-y-5 shadow-lg">
             <div
               className={`w-14 h-14 mx-auto rounded-full flex items-center justify-center ${
-                isStaff || liveBroadcasters.length > 0 ? 'bg-[#FEF3F2] text-[#B42318]' : 'bg-[#E8F0ED] text-[#0F4C3A]'
+                isStaff || liveBroadcasters.length > 0 ? 'bg-kb-danger-soft text-kb-danger-text' : 'bg-kb-emerald-soft text-kb-emerald-text'
               }`}
             >
               {isStaff || liveBroadcasters.length > 0 ? <Radio className="w-7 h-7" /> : <Video className="w-7 h-7" />}
@@ -1927,9 +1927,9 @@ export function BuiltInVideoPanel({
                     <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                     Live Class Link
                   </div>
-                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">Join {subject} Live</h2>
-                  <p className="text-sm text-[#52605A]">
-                    Sign in to enter <strong className="text-[#13201B]">{courseTitle}</strong> directly and watch your tutor live.
+                  <h2 className="font-serif text-2xl font-semibold text-kb-ink">Join {subject} Live</h2>
+                  <p className="text-sm text-kb-muted">
+                    Sign in to enter <strong className="text-kb-ink">{courseTitle}</strong> directly and watch your tutor live.
                   </p>
                 </div>
                 <div className="space-y-2.5 pt-1">
@@ -1944,7 +1944,7 @@ export function BuiltInVideoPanel({
                     </button>
                   ) : null}
                 </div>
-                <p className="text-[11px] text-[#52605A] leading-relaxed">
+                <p className="text-[11px] text-kb-muted leading-relaxed">
                   After signing in, you will stay right here in this live room — no need to search on the home page.
                 </p>
               </>
@@ -1955,8 +1955,8 @@ export function BuiltInVideoPanel({
                     <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                     Live Now
                   </div>
-                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">Join {subject} Live</h2>
-                  <p className="text-sm font-medium text-[#0F4C3A]">
+                  <h2 className="font-serif text-2xl font-semibold text-kb-ink">Join {subject} Live</h2>
+                  <p className="text-sm font-medium text-kb-emerald-text">
                     {liveBroadcasters[0].name} is live right now! Tap below to watch and listen.
                   </p>
                 </div>
@@ -1976,7 +1976,7 @@ export function BuiltInVideoPanel({
                         type="button"
                         disabled={joining}
                         onClick={() => void handleStartBroadcast(false)}
-                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#0F4C3A]/30 text-[#0F4C3A] bg-[#F9F9F7] rounded-lg hover:bg-[#E8F0ED] disabled:opacity-60 cursor-pointer"
+                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-kb-emerald-border/30 text-kb-emerald-text bg-kb-canvas rounded-lg hover:bg-kb-emerald-soft disabled:opacity-60 cursor-pointer"
                       >
                         <Video className="w-4 h-4" />
                         Join With Mic &amp; Camera
@@ -1985,7 +1985,7 @@ export function BuiltInVideoPanel({
                         type="button"
                         disabled={joining}
                         onClick={() => void handleStartBroadcast(true)}
-                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#E2E5DE] text-[#13201B] bg-[#F9F9F7] rounded-lg hover:bg-[#F1F2EE] disabled:opacity-60 cursor-pointer"
+                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-kb-border text-kb-ink bg-kb-canvas rounded-lg hover:bg-kb-subtle disabled:opacity-60 cursor-pointer"
                       >
                         <Mic className="w-4 h-4" />
                         Join With Mic (Voice Only)
@@ -1996,14 +1996,14 @@ export function BuiltInVideoPanel({
                       type="button"
                       disabled={joining}
                       onClick={() => void handleStartBroadcast(false, true)}
-                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#0F4C3A]/30 text-[#0F4C3A] bg-[#F9F9F7] rounded-lg hover:bg-[#E8F0ED] disabled:opacity-60 cursor-pointer"
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-kb-emerald-border/30 text-kb-emerald-text bg-kb-canvas rounded-lg hover:bg-kb-emerald-soft disabled:opacity-60 cursor-pointer"
                     >
                       <Video className="w-4 h-4" />
                       Join With Camera (Mic Muted)
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-[#52605A] leading-relaxed">
+                <p className="text-[11px] text-kb-muted leading-relaxed">
                   {isStaff
                     ? 'Join as a muted listener or with your mic/camera active.'
                     : 'Your mic joins muted automatically so the lesson stays quiet. You can turn your camera on anytime and speak once your tutor allows.'}
@@ -2012,9 +2012,9 @@ export function BuiltInVideoPanel({
             ) : isStaff ? (
               <>
                 <div className="space-y-1.5">
-                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">Go Live — {subject}</h2>
-                  <p className="text-sm text-[#52605A]">
-                    Start your live lesson straight inside the portal so students can <strong className="text-[#13201B]">see and hear you live</strong>.
+                  <h2 className="font-serif text-2xl font-semibold text-kb-ink">Go Live — {subject}</h2>
+                  <p className="text-sm text-kb-muted">
+                    Start your live lesson straight inside the portal so students can <strong className="text-kb-ink">see and hear you live</strong>.
                   </p>
                 </div>
                 <div className="space-y-2.5 pt-1">
@@ -2031,7 +2031,7 @@ export function BuiltInVideoPanel({
                     type="button"
                     disabled={joining}
                     onClick={() => void handleStartBroadcast(true)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#0F4C3A]/30 text-[#0F4C3A] bg-[#F9F9F7] rounded-lg hover:bg-[#E8F0ED] disabled:opacity-60 cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-kb-emerald-border/30 text-kb-emerald-text bg-kb-canvas rounded-lg hover:bg-kb-emerald-soft disabled:opacity-60 cursor-pointer"
                   >
                     <Mic className="w-4 h-4" />
                     Go Live — Voice Only (Saves Data)
@@ -2040,21 +2040,21 @@ export function BuiltInVideoPanel({
                     type="button"
                     disabled={joining}
                     onClick={() => void handleWatchOnly()}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#E2E5DE] text-[#13201B] bg-[#F9F9F7] rounded-lg hover:bg-[#F1F2EE] disabled:opacity-60 cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-kb-border text-kb-ink bg-kb-canvas rounded-lg hover:bg-kb-subtle disabled:opacity-60 cursor-pointer"
                   >
                     <Eye className="w-4 h-4" />
                     Join to Watch &amp; Listen (No Camera/Mic)
                   </button>
                 </div>
-                <p className="text-[11px] text-[#52605A] leading-relaxed">
+                <p className="text-[11px] text-kb-muted leading-relaxed">
                   Tip: Tap <strong>Join to Watch &amp; Listen</strong> if you only want to observe without turning on your camera or mic.
                 </p>
               </>
             ) : (
               <>
                 <div className="space-y-1.5">
-                  <h2 className="font-serif text-2xl font-semibold text-[#13201B]">Join {subject} Live</h2>
-                  <p className="text-sm text-[#52605A]">
+                  <h2 className="font-serif text-2xl font-semibold text-kb-ink">Join {subject} Live</h2>
+                  <p className="text-sm text-kb-muted">
                     Tap below to enter the live room muted — your tutor&apos;s video and voice appear automatically when the lesson starts.
                   </p>
                 </div>
@@ -2072,13 +2072,13 @@ export function BuiltInVideoPanel({
                     type="button"
                     disabled={joining}
                     onClick={() => void handleStartBroadcast(false, true)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-[#0F4C3A]/30 text-[#0F4C3A] bg-[#F9F9F7] rounded-lg hover:bg-[#E8F0ED] disabled:opacity-60 cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold border border-kb-emerald-border/30 text-kb-emerald-text bg-kb-canvas rounded-lg hover:bg-kb-emerald-soft disabled:opacity-60 cursor-pointer"
                   >
                     <Video className="w-4 h-4" />
                     Join With Camera (Mic Muted)
                   </button>
                 </div>
-                <p className="text-[11px] text-[#52605A] leading-relaxed">
+                <p className="text-[11px] text-kb-muted leading-relaxed">
                   Students join with mic muted automatically. You can turn your camera on anytime, raise your hand, and unmute once the tutor allows you to speak.
                 </p>
               </>
@@ -2296,7 +2296,7 @@ export function BuiltInVideoPanel({
             {(gridTiles.length > 0 || (showRemoteAsMainStage && !audioOnly && !camOff)) && (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                 {showRemoteAsMainStage && !audioOnly && !camOff && (
-                  <div className="relative bg-[#0D1713] border border-[#0F4C3A] rounded-lg overflow-hidden aspect-video flex items-center justify-center">
+                  <div className="relative bg-[#0D1713] border border-kb-emerald-border rounded-lg overflow-hidden aspect-video flex items-center justify-center">
                     <video
                       ref={localVideoRef}
                       autoPlay

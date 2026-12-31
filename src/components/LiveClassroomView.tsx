@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import type {VideoCallState} from './BuiltInVideoPanel';
 import {SfuVideoPanel} from './SfuVideoPanel';
+import {ThemeToggle} from './ThemeToggle';
 import {
   isSfuConfigured,
   leaveSfuRoom,
@@ -188,6 +189,7 @@ export function LiveClassroomView({
   const typingTimerRef = useRef<number | null>(null);
   const lastTypingSentRef = useRef<number>(0);
   const isTypingSentRef = useRef<boolean>(false);
+  const lastTouchSentRef = useRef<number>(0);
   const [typingTick, setTypingTick] = useState(0);
   const [presenceTick, setPresenceTick] = useState(0);
   const [recordingState, setRecordingState] = useState<ClassroomRecordingState>({
@@ -323,20 +325,25 @@ export function LiveClassroomView({
       (message) => setPdfError(message),
     );
 
+    lastTouchSentRef.current = Date.now();
+    const maybeTouchPresence = () => {
+      if (document.visibilityState !== 'visible' || removedByTutorRef.current) return;
+      const now = Date.now();
+      if (now - lastTouchSentRef.current < 120_000) return;
+      lastTouchSentRef.current = now;
+      void touchClassroomParticipant(roomId, userId);
+    };
+
     const heartbeatId = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && !removedByTutorRef.current) {
-        void touchClassroomParticipant(roomId, userId);
-      }
-    }, 60_000);
+      maybeTouchPresence();
+    }, 300_000);
 
     const presenceRefreshId = window.setInterval(() => {
       setPresenceTick((t) => t + 1);
-    }, 30_000);
+    }, 60_000);
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && !removedByTutorRef.current) {
-        void touchClassroomParticipant(roomId, userId);
-      }
+      maybeTouchPresence();
     };
 
     const handlePageHide = (event: PageTransitionEvent) => {
@@ -865,35 +872,7 @@ export function LiveClassroomView({
 
   const handleChatInputChange = (nextVal: string) => {
     setChatInput(nextVal);
-    if (!isAuthenticated) return;
-
-    if (typingTimerRef.current !== null) {
-      window.clearTimeout(typingTimerRef.current);
-      typingTimerRef.current = null;
-    }
-
-    if (!nextVal.trim()) {
-      if (isTypingSentRef.current) {
-        isTypingSentRef.current = false;
-        void setClassroomTyping(roomId, userId, false);
-      }
-      return;
-    }
-
-    const now = Date.now();
-    if (!isTypingSentRef.current || now - lastTypingSentRef.current >= 4000) {
-      isTypingSentRef.current = true;
-      lastTypingSentRef.current = now;
-      void setClassroomTyping(roomId, userId, true);
-    }
-
-    typingTimerRef.current = window.setTimeout(() => {
-      typingTimerRef.current = null;
-      if (isTypingSentRef.current) {
-        isTypingSentRef.current = false;
-        void setClassroomTyping(roomId, userId, false);
-      }
-    }, 3500);
+    // Typing status is kept local to avoid N×N Firestore participant broadcasts during live classes.
   };
 
   const handleSendChat = async (e: React.FormEvent) => {
@@ -1182,24 +1161,24 @@ export function LiveClassroomView({
   };
 
   return (
-    <div className="min-h-screen bg-[#F9F9F7] flex flex-col">
+    <div className="min-h-screen bg-kb-canvas flex flex-col">
       {/* Classroom Header */}
-      <header className="sticky top-0 z-30 min-h-14 bg-white border-b border-[#E2E5DE] px-3 sm:px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4 shrink-0">
+      <header className="sticky top-0 z-30 min-h-14 bg-kb-surface border-b border-kb-border px-3 sm:px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4 shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={handleLeaveClassBack}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#13201B] bg-[#F9F9F7] border border-[#CBD0C8] rounded-md hover:bg-[#E8F0ED] hover:border-[#0F4C3A] hover:text-[#0F4C3A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-kb-ink bg-kb-canvas border border-kb-border-strong rounded-md hover:bg-kb-emerald-soft hover:border-kb-emerald-border hover:text-kb-emerald-text transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Back</span>
           </button>
           <span className="text-[#E2E5DE] hidden sm:inline" aria-hidden="true">|</span>
           <div className="min-w-0">
-            <h1 className="font-serif text-sm sm:text-base font-semibold text-[#13201B] truncate">
+            <h1 className="font-serif text-sm sm:text-base font-semibold text-kb-ink truncate">
               {session.courseTitle}
             </h1>
-            <p className="text-[11px] text-[#52605A] truncate">
+            <p className="text-[11px] text-kb-muted truncate">
               {session.subject} · {session.tutorName} ·{' '}
               {session.status !== 'Live' && session.dateLabel === 'Live Now' ? 'Ended' : session.dateLabel} ·{' '}
               {!isAuthenticated
@@ -1214,12 +1193,12 @@ export function LiveClassroomView({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center p-0.5 bg-[#F1F2EE] rounded-md">
+          <div className="flex items-center p-0.5 bg-kb-subtle rounded-md">
             <button
               type="button"
               onClick={() => setStageMode('whiteboard')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                stageMode === 'whiteboard' ? 'bg-white text-[#13201B] shadow-xs' : 'text-[#52605A]'
+                stageMode === 'whiteboard' ? 'bg-kb-surface text-kb-ink shadow-xs' : 'text-kb-muted'
               }`}
             >
               <PenTool className="w-3.5 h-3.5" />
@@ -1229,7 +1208,7 @@ export function LiveClassroomView({
               type="button"
               onClick={() => setStageMode('video')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                stageMode === 'video' ? 'bg-white text-[#13201B] shadow-xs' : 'text-[#52605A]'
+                stageMode === 'video' ? 'bg-kb-surface text-kb-ink shadow-xs' : 'text-kb-muted'
               }`}
             >
               <Video className="w-3.5 h-3.5" />
@@ -1252,13 +1231,15 @@ export function LiveClassroomView({
             aria-label={handRaised ? 'Lower hand' : 'Raise hand'}
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               handRaised
-                ? 'bg-[#FDF4E3] border-[#9C7125] text-[#7A5616]'
-                : 'bg-white border-[#E2E5DE] text-[#52605A] hover:text-[#13201B]'
+                ? 'bg-kb-brass-soft-alt border-[#9C7125] text-kb-brass-dark'
+                : 'bg-kb-surface border-kb-border text-kb-muted hover:text-kb-ink'
             }`}
           >
             <Hand className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">{handRaised ? 'Hand Raised' : 'Raise Hand'}</span>
           </button>
+
+          <ThemeToggle />
 
           {isAuthenticated && onLogAttendance && (
             <button
@@ -1276,7 +1257,7 @@ export function LiveClassroomView({
               type="button"
               onClick={() => void handleLeaveAndSignOut()}
               aria-label="Log out"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B42318] border border-[#B42318]/25 bg-[#FEF3F2] rounded-md hover:bg-[#FEE4E2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-kb-danger-text border border-[#B42318]/25 bg-kb-danger-soft rounded-md hover:bg-kb-danger-soft-alt transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Log Out</span>
@@ -1317,7 +1298,7 @@ export function LiveClassroomView({
         <div
           role="status"
           aria-live="polite"
-          className="sticky top-14 z-30 bg-[#E8F0ED] text-[#0F4C3A] border-b border-[#0F4C3A]/20 px-4 py-1.5 flex items-center justify-between gap-2 text-xs"
+          className="sticky top-14 z-30 bg-kb-emerald-soft text-kb-emerald-text border-b border-kb-emerald-border/20 px-4 py-1.5 flex items-center justify-between gap-2 text-xs"
         >
           <span className="font-medium">{recordingStoppedNotice}</span>
           <button
@@ -1334,7 +1315,7 @@ export function LiveClassroomView({
       {/* Main Split Stage + Side Deck */}
       <div className="flex-1 grid lg:grid-cols-12 min-h-[calc(100vh-3.5rem)]">
         {/* Stage (Whiteboard + persistent Video kept mounted so voice NEVER cuts out) */}
-        <section className="lg:col-span-8 xl:col-span-9 flex flex-col border-b lg:border-b-0 lg:border-r border-[#E2E5DE]">
+        <section className="lg:col-span-8 xl:col-span-9 flex flex-col border-b lg:border-b-0 lg:border-r border-kb-border">
           <div className={stageMode === 'whiteboard' ? 'flex-1 flex flex-col' : 'hidden'}>
               {/* Live Voice Status Strip above Whiteboard */}
               {session.meetingProvider === 'Jitsi Built-In' && (
@@ -1390,7 +1371,7 @@ export function LiveClassroomView({
                     );
                   })()
                 ) : videoCallState.hasLiveBroadcaster ? (
-                  <div className="bg-[#FEF3F2] border-b border-[#B42318]/25 text-[#912018] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="bg-kb-danger-soft border-b border-[#B42318]/25 text-kb-danger-dark px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-2 font-medium">
                       <span className="w-2 h-2 rounded-full bg-[#B42318] animate-pulse" />
                       Teacher is live right now — turn on audio to hear their voice while viewing this board.
@@ -1404,14 +1385,14 @@ export function LiveClassroomView({
                     </button>
                   </div>
                 ) : isStaff ? (
-                  <div className="bg-[#F9F9F7] border-b border-[#E2E5DE] text-[#52605A] px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="bg-kb-canvas border-b border-kb-border text-kb-muted px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span>
-                      Want learners to hear your voice while writing? Start <strong className="text-[#13201B]">Go Live</strong> (or Voice Only), then come right back here.
+                      Want learners to hear your voice while writing? Start <strong className="text-kb-ink">Go Live</strong> (or Voice Only), then come right back here.
                     </span>
                     <button
                       type="button"
                       onClick={() => setStageMode('video')}
-                      className="px-2.5 py-1 text-[11px] font-semibold border border-[#0F4C3A] text-[#0F4C3A] rounded hover:bg-[#E8F0ED] cursor-pointer whitespace-nowrap"
+                      className="px-2.5 py-1 text-[11px] font-semibold border border-kb-emerald-border text-kb-emerald-text rounded hover:bg-kb-emerald-soft cursor-pointer whitespace-nowrap"
                     >
                       Start Live Voice
                     </button>
@@ -1421,7 +1402,7 @@ export function LiveClassroomView({
 
               {/* Whiteboard Toolbar */}
               {canWriteBoard ? (
-                <div className="bg-white border-b border-[#E2E5DE] px-3 sm:px-4 py-2 space-y-2">
+                <div className="bg-kb-surface border-b border-kb-border px-3 sm:px-4 py-2 space-y-2">
                   {/* Prominent top action row so Add PDF is always visible on mobile phones */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1 overflow-x-auto max-w-full">
@@ -1432,7 +1413,7 @@ export function LiveClassroomView({
                         className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           boardInteraction === 'scroll'
                             ? 'bg-[#0F4C3A] text-white'
-                            : 'text-[#52605A] hover:bg-[#F1F2EE] hover:text-[#13201B]'
+                            : 'text-kb-muted hover:bg-kb-subtle hover:text-kb-ink'
                         }`}
                       >
                         <Move className="w-3.5 h-3.5" />
@@ -1460,7 +1441,7 @@ export function LiveClassroomView({
                           className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                             boardInteraction === 'draw' && tool === id
                               ? 'bg-[#0F4C3A] text-white'
-                              : 'text-[#52605A] hover:bg-[#F1F2EE] hover:text-[#13201B]'
+                              : 'text-kb-muted hover:bg-kb-subtle hover:text-kb-ink'
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5" />
@@ -1499,14 +1480,14 @@ export function LiveClassroomView({
                           aria-label={`Color ${hex}`}
                           onClick={() => setColor(hex)}
                           className={`w-5 h-5 rounded-full border cursor-pointer ${
-                            color === hex ? 'ring-2 ring-offset-1 ring-[#0F4C3A] border-[#13201B]' : 'border-[#CBD0C8]'
+                            color === hex ? 'ring-2 ring-offset-1 ring-kb-emerald-border border-kb-ink' : 'border-kb-border-strong'
                           }`}
                           style={{backgroundColor: hex}}
                         />
                       ))}
                     </div>
 
-                    <label className="hidden sm:flex items-center gap-1.5 text-[11px] text-[#52605A]">
+                    <label className="hidden sm:flex items-center gap-1.5 text-[11px] text-kb-muted">
                       <span>Size {strokeWidth}</span>
                       <input
                         type="range"
@@ -1522,7 +1503,7 @@ export function LiveClassroomView({
                       value={boardTheme}
                       onChange={(e) => handleThemeChange(e.target.value as BoardTheme)}
                       disabled={Boolean(boardPage)}
-                      className="text-xs border border-[#E2E5DE] rounded px-2 py-1 bg-white text-[#13201B] disabled:opacity-50"
+                      className="text-xs border border-kb-border rounded px-2 py-1 bg-kb-surface text-kb-ink disabled:opacity-50"
                     >
                       <option value="whiteboard">Whiteboard</option>
                       <option value="grid">Graph Grid</option>
@@ -1534,7 +1515,7 @@ export function LiveClassroomView({
                         type="button"
                         title="Undo"
                         onClick={handleUndo}
-                        className="p-1.5 text-[#52605A] hover:text-[#13201B] hover:bg-[#F1F2EE] rounded cursor-pointer"
+                        className="p-1.5 text-kb-muted hover:text-kb-ink hover:bg-kb-subtle rounded cursor-pointer"
                       >
                         <Undo2 className="w-4 h-4" />
                       </button>
@@ -1542,7 +1523,7 @@ export function LiveClassroomView({
                         type="button"
                         title="Export PNG"
                         onClick={handleExportPng}
-                        className="p-1.5 text-[#52605A] hover:text-[#13201B] hover:bg-[#F1F2EE] rounded cursor-pointer"
+                        className="p-1.5 text-kb-muted hover:text-kb-ink hover:bg-kb-subtle rounded cursor-pointer"
                       >
                         <Download className="w-4 h-4" />
                       </button>
@@ -1550,7 +1531,7 @@ export function LiveClassroomView({
                         type="button"
                         title="Clear Ink"
                         onClick={handleClearBoard}
-                        className="p-1.5 text-[#B42318] hover:bg-[#FEE4E2] rounded cursor-pointer"
+                        className="p-1.5 text-kb-danger-text hover:bg-kb-danger-soft-alt rounded cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1558,15 +1539,15 @@ export function LiveClassroomView({
                   </div>
                 </div>
               ) : (
-                <div className="bg-white border-b border-[#E2E5DE] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#52605A]">
+                <div className="bg-kb-surface border-b border-kb-border px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-kb-muted">
                     View Only — Only your tutor can write on the whiteboard. Use Chat, Comments, or Raise Hand to participate.
                   </span>
                   <button
                     type="button"
                     title="Export PNG"
                     onClick={handleExportPng}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#13201B] border border-[#E2E5DE] rounded hover:bg-[#F1F2EE] cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-kb-ink border border-kb-border rounded hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Export PNG
@@ -1575,13 +1556,13 @@ export function LiveClassroomView({
               )}
 
               {pdfError && (
-                <div className="px-4 py-2 bg-[#FEF3F2] border-b border-[#B42318]/25 text-xs text-[#B42318] flex items-center justify-between gap-2">
+                <div className="px-4 py-2 bg-kb-danger-soft border-b border-[#B42318]/25 text-xs text-kb-danger-text flex items-center justify-between gap-2">
                   <span>{pdfError}</span>
                   <button
                     type="button"
                     onClick={() => setPdfError('')}
                     aria-label="Dismiss PDF message"
-                    className="p-0.5 hover:bg-[#FEE4E2] rounded cursor-pointer"
+                    className="p-0.5 hover:bg-kb-danger-soft-alt rounded cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1589,13 +1570,13 @@ export function LiveClassroomView({
               )}
 
               {boardPage && (
-                <div className="bg-[#F1F4F1] border-b border-[#CBD0C8] px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="bg-[#F1F4F1] border-b border-kb-border-strong px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <BookOpen className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0" />
-                    <span className="font-semibold text-[#13201B] truncate max-w-[180px] sm:max-w-[260px]">
+                    <BookOpen className="w-3.5 h-3.5 text-kb-emerald-text shrink-0" />
+                    <span className="font-semibold text-kb-ink truncate max-w-[180px] sm:max-w-[260px]">
                       {boardPage.title}
                     </span>
-                    <span className="text-[#52605A] whitespace-nowrap">
+                    <span className="text-kb-muted whitespace-nowrap">
                       Page {boardPage.pageNumber} / {boardPage.totalPages}
                     </span>
                   </div>
@@ -1608,7 +1589,7 @@ export function LiveClassroomView({
                           disabled={pdfBusy || boardPage.pageNumber <= 1}
                           onClick={() => void handleChangePdfPage(boardPage.pageNumber - 1)}
                           aria-label="Previous PDF page"
-                          className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-semibold bg-white border border-[#CBD0C8] text-[#13201B] rounded hover:bg-[#E8F0ED] disabled:opacity-45 cursor-pointer"
+                          className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-semibold bg-kb-surface border border-kb-border-strong text-kb-ink rounded hover:bg-kb-emerald-soft disabled:opacity-45 cursor-pointer"
                         >
                           <ChevronLeft className="w-3.5 h-3.5" />
                           Prev
@@ -1628,7 +1609,7 @@ export function LiveClassroomView({
                             value={pdfPageInput}
                             onChange={(e) => setPdfPageInput(e.target.value)}
                             aria-label="Jump to page number"
-                            className="w-12 px-1.5 py-1 text-[11px] text-center bg-white border border-[#CBD0C8] rounded focus:outline-none focus:border-[#0F4C3A]"
+                            className="w-12 px-1.5 py-1 text-[11px] text-center bg-kb-surface border border-kb-border-strong rounded focus:outline-none focus:border-kb-emerald-border"
                           />
                         </form>
                         <button
@@ -1636,7 +1617,7 @@ export function LiveClassroomView({
                           disabled={pdfBusy || boardPage.pageNumber >= localPdfMeta.totalPages}
                           onClick={() => void handleChangePdfPage(boardPage.pageNumber + 1)}
                           aria-label="Next PDF page"
-                          className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-semibold bg-white border border-[#CBD0C8] text-[#13201B] rounded hover:bg-[#E8F0ED] disabled:opacity-45 cursor-pointer"
+                          className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-semibold bg-kb-surface border border-kb-border-strong text-kb-ink rounded hover:bg-kb-emerald-soft disabled:opacity-45 cursor-pointer"
                         >
                           Next
                           <ChevronRight className="w-3.5 h-3.5" />
@@ -1645,14 +1626,14 @@ export function LiveClassroomView({
                     )}
 
                     {canWriteBoard && (
-                      <div className="inline-flex items-center p-0.5 bg-white border border-[#CBD0C8] rounded">
+                      <div className="inline-flex items-center p-0.5 bg-kb-surface border border-kb-border-strong rounded">
                         <button
                           type="button"
                           onClick={() => setBoardInteraction('draw')}
                           className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
                             boardInteraction === 'draw'
                               ? 'bg-[#0F4C3A] text-white'
-                              : 'text-[#52605A] hover:text-[#13201B]'
+                              : 'text-kb-muted hover:text-kb-ink'
                           }`}
                         >
                           <PenTool className="w-3 h-3" />
@@ -1664,7 +1645,7 @@ export function LiveClassroomView({
                           className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
                             boardInteraction === 'scroll'
                               ? 'bg-[#0F4C3A] text-white'
-                              : 'text-[#52605A] hover:text-[#13201B]'
+                              : 'text-kb-muted hover:text-kb-ink'
                           }`}
                         >
                           <Move className="w-3 h-3" />
@@ -1673,23 +1654,23 @@ export function LiveClassroomView({
                       </div>
                     )}
 
-                    <div className="flex items-center gap-0.5 bg-white border border-[#CBD0C8] rounded px-1 py-0.5">
+                    <div className="flex items-center gap-0.5 bg-kb-surface border border-kb-border-strong rounded px-1 py-0.5">
                       <button
                         type="button"
                         onClick={() => setPdfZoom((z) => Math.max(0.75, Math.round((z - 0.25) * 100) / 100))}
                         aria-label="Zoom out"
-                        className="p-0.5 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                        className="p-0.5 text-kb-muted hover:text-kb-ink cursor-pointer"
                       >
                         <ZoomOut className="w-3.5 h-3.5" />
                       </button>
-                      <span className="text-[11px] font-mono tabular-nums px-1 text-[#13201B]">
+                      <span className="text-[11px] font-mono tabular-nums px-1 text-kb-ink">
                         {Math.round(pdfZoom * 100)}%
                       </span>
                       <button
                         type="button"
                         onClick={() => setPdfZoom((z) => Math.min(2, Math.round((z + 0.25) * 100) / 100))}
                         aria-label="Zoom in"
-                        className="p-0.5 text-[#52605A] hover:text-[#13201B] cursor-pointer"
+                        className="p-0.5 text-kb-muted hover:text-kb-ink cursor-pointer"
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
                       </button>
@@ -1700,7 +1681,7 @@ export function LiveClassroomView({
                         {!localPdfMeta && (
                           <label
                             htmlFor={`kb-pdf-upload-${roomId}`}
-                            className="px-2 py-1 text-[11px] font-semibold bg-white border border-[#0F4C3A]/35 text-[#0F4C3A] rounded hover:bg-[#E8F0ED] cursor-pointer whitespace-nowrap"
+                            className="px-2 py-1 text-[11px] font-semibold bg-kb-surface border border-kb-emerald-border/35 text-kb-emerald-text rounded hover:bg-kb-emerald-soft cursor-pointer whitespace-nowrap"
                           >
                             Re-open File to Flip
                           </label>
@@ -1709,7 +1690,7 @@ export function LiveClassroomView({
                           type="button"
                           disabled={pdfBusy}
                           onClick={handleClearBoard}
-                          className="px-2 py-1 text-[11px] font-semibold bg-white border border-[#CBD0C8] text-[#13201B] rounded hover:bg-[#F9F9F7] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                          className="px-2 py-1 text-[11px] font-semibold bg-kb-surface border border-kb-border-strong text-kb-ink rounded hover:bg-kb-canvas disabled:opacity-50 cursor-pointer whitespace-nowrap"
                         >
                           Clear Ink
                         </button>
@@ -1717,7 +1698,7 @@ export function LiveClassroomView({
                           type="button"
                           disabled={pdfBusy}
                           onClick={() => void handleClosePdfBook()}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold border border-[#B42318]/30 text-[#B42318] bg-[#FEF3F2] rounded hover:bg-[#FEE4E2] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold border border-[#B42318]/30 text-kb-danger-text bg-kb-danger-soft rounded hover:bg-kb-danger-soft-alt disabled:opacity-50 cursor-pointer whitespace-nowrap"
                         >
                           <X className="w-3 h-3" />
                           Close Book
@@ -1729,7 +1710,7 @@ export function LiveClassroomView({
               )}
 
               {boardPage && canWriteBoard && (
-                <div className="sm:hidden px-3 py-1 bg-[#F9F9F7] border-b border-[#E2E5DE] text-[11px] text-[#52605A]">
+                <div className="sm:hidden px-3 py-1 bg-kb-canvas border-b border-kb-border text-[11px] text-kb-muted">
                   {boardInteraction === 'scroll'
                     ? 'Scroll mode: drag with 1 finger to move around the PDF. Tap Draw to write.'
                     : 'Draw mode: 1 finger writes on the PDF · 2 fingers scroll the PDF.'}
@@ -1745,7 +1726,7 @@ export function LiveClassroomView({
                   }`}
                 >
                   <div
-                    className="relative mx-auto bg-white shadow-sm border border-[#CBD0C8]"
+                    className="relative mx-auto bg-white shadow-sm border border-kb-border-strong"
                     style={{
                       width: `${Math.min(1800, Math.round(780 * pdfZoom))}px`,
                       maxWidth: pdfZoom <= 1 ? '100%' : 'none',
@@ -1793,7 +1774,7 @@ export function LiveClassroomView({
                           }
                           setTextDraft(null);
                         }}
-                        className="absolute z-10 flex items-center gap-1.5 bg-white border border-[#E2E5DE] shadow-md rounded-md p-1.5"
+                        className="absolute z-10 flex items-center gap-1.5 bg-kb-surface border border-kb-border shadow-md rounded-md p-1.5"
                         style={{
                           left: `${Math.min(72, Math.max(4, textDraft.x * 100))}%`,
                           top: `${Math.min(82, Math.max(4, textDraft.y * 100))}%`,
@@ -1805,7 +1786,7 @@ export function LiveClassroomView({
                           value={textDraft.value}
                           onChange={(e) => setTextDraft({...textDraft, value: e.target.value})}
                           placeholder="Type equation or note..."
-                          className="px-2 py-1 text-xs border border-[#E2E5DE] rounded focus:outline-none focus:border-[#0F4C3A] w-44"
+                          className="px-2 py-1 text-xs border border-kb-border rounded focus:outline-none focus:border-kb-emerald-border w-44"
                         />
                         <button
                           type="submit"
@@ -1816,7 +1797,7 @@ export function LiveClassroomView({
                         <button
                           type="button"
                           onClick={() => setTextDraft(null)}
-                          className="px-1.5 py-1 text-xs text-[#52605A] cursor-pointer"
+                          className="px-1.5 py-1 text-xs text-kb-muted cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -1861,7 +1842,7 @@ export function LiveClassroomView({
                         }
                         setTextDraft(null);
                       }}
-                      className="absolute z-10 flex items-center gap-1.5 bg-white border border-[#E2E5DE] shadow-md rounded-md p-1.5"
+                      className="absolute z-10 flex items-center gap-1.5 bg-kb-surface border border-kb-border shadow-md rounded-md p-1.5"
                       style={{
                         left: `${Math.min(72, Math.max(4, textDraft.x * 100))}%`,
                         top: `${Math.min(82, Math.max(4, textDraft.y * 100))}%`,
@@ -1873,7 +1854,7 @@ export function LiveClassroomView({
                         value={textDraft.value}
                         onChange={(e) => setTextDraft({...textDraft, value: e.target.value})}
                         placeholder="Type equation or note..."
-                        className="px-2 py-1 text-xs border border-[#E2E5DE] rounded focus:outline-none focus:border-[#0F4C3A] w-44"
+                        className="px-2 py-1 text-xs border border-kb-border rounded focus:outline-none focus:border-kb-emerald-border w-44"
                       />
                       <button
                         type="submit"
@@ -1884,7 +1865,7 @@ export function LiveClassroomView({
                       <button
                         type="button"
                         onClick={() => setTextDraft(null)}
-                        className="px-1.5 py-1 text-xs text-[#52605A] cursor-pointer"
+                        className="px-1.5 py-1 text-xs text-kb-muted cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -1962,12 +1943,12 @@ export function LiveClassroomView({
                 />
               ) : (
                 <div className="flex-1 flex items-center justify-center p-6 sm:p-8">
-                  <div className="max-w-md w-full bg-white rounded-lg p-6 sm:p-8 text-center space-y-4">
-                    <Video className="w-10 h-10 text-[#0F4C3A] mx-auto" />
-                    <h2 className="font-serif text-2xl font-semibold text-[#13201B]">
+                  <div className="max-w-md w-full bg-kb-surface rounded-lg p-6 sm:p-8 text-center space-y-4">
+                    <Video className="w-10 h-10 text-kb-emerald-text mx-auto" />
+                    <h2 className="font-serif text-2xl font-semibold text-kb-ink">
                       {session.meetingProvider} Session
                     </h2>
-                    <p className="text-sm text-[#52605A]">
+                    <p className="text-sm text-kb-muted">
                       {session.subject} · This class uses an external {session.meetingProvider} link. Launch the call below while keeping the shared whiteboard and chat open here.
                     </p>
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
@@ -1983,9 +1964,9 @@ export function LiveClassroomView({
                       <button
                         type="button"
                         onClick={handleCopyVideoLink}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold border border-[#E2E5DE] text-[#13201B] rounded-md hover:bg-[#F1F2EE] cursor-pointer"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold border border-kb-border text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
                       >
-                        {linkCopied ? <Check className="w-3.5 h-3.5 text-[#0F4C3A]" /> : <Copy className="w-3.5 h-3.5" />}
+                        {linkCopied ? <Check className="w-3.5 h-3.5 text-kb-emerald-text" /> : <Copy className="w-3.5 h-3.5" />}
                         {linkCopied ? 'Copied!' : 'Copy Link'}
                       </button>
                     </div>
@@ -1996,13 +1977,13 @@ export function LiveClassroomView({
         </section>
 
         {/* Right Side Deck: Chat / Comments / People / Notes */}
-        <aside className="lg:col-span-4 xl:col-span-3 bg-white flex flex-col max-h-[600px] lg:max-h-[calc(100vh-3.5rem)]">
-          <div className="grid grid-cols-4 border-b border-[#E2E5DE] text-[11px] font-medium">
+        <aside className="lg:col-span-4 xl:col-span-3 bg-kb-surface flex flex-col max-h-[600px] lg:max-h-[calc(100vh-3.5rem)]">
+          <div className="grid grid-cols-4 border-b border-kb-border text-[11px] font-medium">
             <button
               type="button"
               onClick={() => setSideTab('chat')}
               className={`py-3 flex items-center justify-center gap-1 border-b-2 transition-colors cursor-pointer ${
-                sideTab === 'chat' ? 'border-[#0F4C3A] text-[#13201B]' : 'border-transparent text-[#52605A]'
+                sideTab === 'chat' ? 'border-kb-emerald-border text-kb-ink' : 'border-transparent text-kb-muted'
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5 shrink-0" />
@@ -2012,7 +1993,7 @@ export function LiveClassroomView({
               type="button"
               onClick={() => setSideTab('comments')}
               className={`py-3 flex items-center justify-center gap-1 border-b-2 transition-colors cursor-pointer ${
-                sideTab === 'comments' ? 'border-[#0F4C3A] text-[#13201B]' : 'border-transparent text-[#52605A]'
+                sideTab === 'comments' ? 'border-kb-emerald-border text-kb-ink' : 'border-transparent text-kb-muted'
               }`}
             >
               <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
@@ -2022,7 +2003,7 @@ export function LiveClassroomView({
               type="button"
               onClick={() => setSideTab('people')}
               className={`py-3 flex items-center justify-center gap-1 border-b-2 transition-colors cursor-pointer ${
-                sideTab === 'people' ? 'border-[#0F4C3A] text-[#13201B]' : 'border-transparent text-[#52605A]'
+                sideTab === 'people' ? 'border-kb-emerald-border text-kb-ink' : 'border-transparent text-kb-muted'
               }`}
             >
               <Users className="w-3.5 h-3.5 shrink-0" />
@@ -2032,7 +2013,7 @@ export function LiveClassroomView({
               type="button"
               onClick={() => setSideTab('resources')}
               className={`py-3 flex items-center justify-center gap-1 border-b-2 transition-colors cursor-pointer ${
-                sideTab === 'resources' ? 'border-[#0F4C3A] text-[#13201B]' : 'border-transparent text-[#52605A]'
+                sideTab === 'resources' ? 'border-kb-emerald-border text-kb-ink' : 'border-transparent text-kb-muted'
               }`}
             >
               <FileText className="w-3.5 h-3.5 shrink-0" />
@@ -2043,41 +2024,41 @@ export function LiveClassroomView({
           {sideTab === 'chat' && (
             <>
               {!isAuthenticated ? (
-                <div className="px-3 py-2 bg-[#FDF8EE] border-b border-[#9C7125]/25 text-[11px] text-[#7A5616]">
+                <div className="px-3 py-2 bg-kb-brass-soft border-b border-[#9C7125]/25 text-[11px] text-kb-brass-dark">
                   Preview mode — sign in through the portal so others can see your questions.
                 </div>
               ) : syncError || !connected ? (
-                <div className="px-3 py-2 bg-[#FEF3F2] border-b border-[#B42318]/25 text-[11px] text-[#B42318]">
+                <div className="px-3 py-2 bg-kb-danger-soft border-b border-[#B42318]/25 text-[11px] text-kb-danger-text">
                   {syncError || 'Connecting to live room chat...'} (Room: <span className="font-mono">{roomId}</span>)
                 </div>
               ) : (
-                <div className="px-3 py-1.5 bg-[#F9F9F7] border-b border-[#E2E5DE] text-[10px] text-[#52605A]">
-                  Synced to everyone in room <span className="font-mono font-semibold text-[#13201B]">{roomId}</span>.
+                <div className="px-3 py-1.5 bg-kb-canvas border-b border-kb-border text-[10px] text-kb-muted">
+                  Synced to everyone in room <span className="font-mono font-semibold text-kb-ink">{roomId}</span>.
                 </div>
               )}
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 {messages.map((m) => (
                   <div key={m.id} className="space-y-1">
-                    <div className="flex items-baseline justify-between gap-2 text-[11px] text-[#52605A]">
-                      <span className="font-semibold text-[#13201B]">
-                        {m.senderName} <span className="font-normal text-[#52605A]">· {m.senderRole}</span>
+                    <div className="flex items-baseline justify-between gap-2 text-[11px] text-kb-muted">
+                      <span className="font-semibold text-kb-ink">
+                        {m.senderName} <span className="font-normal text-kb-muted">· {m.senderRole}</span>
                       </span>
                       <span className="font-mono tabular-nums">
                         {new Date(m.timestamp).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                       </span>
                     </div>
-                    <p className="text-sm text-[#13201B] leading-relaxed break-words">{m.text}</p>
+                    <p className="text-sm text-kb-ink leading-relaxed break-words">{m.text}</p>
                   </div>
                 ))}
                 <div ref={chatEndRef} />
               </div>
               {chatError && (
-                <div className="px-3 py-2 bg-[#FEF3F2] border-t border-[#B42318]/25 text-[11px] text-[#B42318]">
+                <div className="px-3 py-2 bg-kb-danger-soft border-t border-[#B42318]/25 text-[11px] text-kb-danger-text">
                   {chatError}
                 </div>
               )}
               {typingLabel && (
-                <div className="px-4 py-1.5 text-[11px] font-medium text-[#0F4C3A] bg-[#F9F9F7] border-t border-[#E2E5DE] flex items-center gap-1.5">
+                <div className="px-4 py-1.5 text-[11px] font-medium text-kb-emerald-text bg-kb-canvas border-t border-kb-border flex items-center gap-1.5">
                   <span className="inline-flex gap-0.5" aria-hidden="true">
                     <span className="w-1 h-1 rounded-full bg-[#0F4C3A] animate-bounce" />
                     <span className="w-1 h-1 rounded-full bg-[#0F4C3A] animate-bounce [animation-delay:120ms]" />
@@ -2086,14 +2067,14 @@ export function LiveClassroomView({
                   <span className="truncate">{typingLabel}</span>
                 </div>
               )}
-              <form onSubmit={handleSendChat} className="p-3 border-t border-[#E2E5DE] flex items-center gap-2">
+              <form onSubmit={handleSendChat} className="p-3 border-t border-kb-border flex items-center gap-2">
                 <input
                   type="text"
                   value={chatInput}
                   onChange={(e) => handleChatInputChange(e.target.value)}
                   disabled={chatSending}
                   placeholder="Ask a question or post notes..."
-                  className="flex-1 px-3 py-2 text-sm border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A] disabled:opacity-60"
+                  className="flex-1 px-3 py-2 text-sm border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border disabled:opacity-60"
                 />
                 <button
                   type="submit"
@@ -2109,25 +2090,25 @@ export function LiveClassroomView({
 
           {sideTab === 'comments' && (
             <>
-              <div className="px-3 py-2 bg-[#F9F9F7] border-b border-[#E2E5DE] text-[11px] text-[#52605A]">
+              <div className="px-3 py-2 bg-kb-canvas border-b border-kb-border text-[11px] text-kb-muted">
                 {isAuthenticated
                   ? 'Shared lesson comments — both tutors and students can post and read comments here.'
                   : 'Sign in through the portal to post and read shared lesson comments.'}
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 {comments.length === 0 ? (
-                  <p className="text-sm text-[#52605A] py-4">
+                  <p className="text-sm text-kb-muted py-4">
                     No comments yet. Post a comment, question, or reflection about this lesson below.
                   </p>
                 ) : (
                   comments.map((c) => {
                     const canDelete = isAuthenticated && (isStaff || c.authorId === userId);
                     return (
-                      <div key={c.id} className="rounded-md border border-[#E2E5DE] bg-[#F9F9F7] p-3 space-y-1.5">
-                        <div className="flex items-start justify-between gap-2 text-[11px] text-[#52605A]">
+                      <div key={c.id} className="rounded-md border border-kb-border bg-kb-canvas p-3 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2 text-[11px] text-kb-muted">
                           <div className="min-w-0">
-                            <span className="font-semibold text-[#13201B]">{c.authorName}</span>{' '}
-                            <span className="text-[#52605A]">· {c.authorRole}</span>
+                            <span className="font-semibold text-kb-ink">{c.authorName}</span>{' '}
+                            <span className="text-kb-muted">· {c.authorRole}</span>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span className="font-mono tabular-nums">
@@ -2139,14 +2120,14 @@ export function LiveClassroomView({
                                 onClick={() => void handleDeleteComment(c.id)}
                                 title="Delete comment"
                                 aria-label="Delete comment"
-                                className="p-0.5 text-[#52605A] hover:text-[#B42318] cursor-pointer"
+                                className="p-0.5 text-kb-muted hover:text-kb-danger-text cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             )}
                           </div>
                         </div>
-                        <p className="text-sm text-[#13201B] leading-relaxed whitespace-pre-wrap break-words">
+                        <p className="text-sm text-kb-ink leading-relaxed whitespace-pre-wrap break-words">
                           {c.text}
                         </p>
                       </div>
@@ -2156,11 +2137,11 @@ export function LiveClassroomView({
                 <div ref={commentsEndRef} />
               </div>
               {commentError && (
-                <div className="px-3 py-2 bg-[#FEF3F2] border-t border-[#B42318]/25 text-[11px] text-[#B42318]">
+                <div className="px-3 py-2 bg-kb-danger-soft border-t border-[#B42318]/25 text-[11px] text-kb-danger-text">
                   {commentError}
                 </div>
               )}
-              <form onSubmit={handlePostComment} className="p-3 border-t border-[#E2E5DE] space-y-2">
+              <form onSubmit={handlePostComment} className="p-3 border-t border-kb-border space-y-2">
                 <textarea
                   rows={2}
                   maxLength={800}
@@ -2168,10 +2149,10 @@ export function LiveClassroomView({
                   onChange={(e) => setCommentInput(e.target.value)}
                   disabled={!isAuthenticated || commentSending}
                   placeholder={isAuthenticated ? 'Write a comment for your tutor and classmates...' : 'Sign in to post a comment'}
-                  className="w-full px-3 py-2 text-sm border border-[#E2E5DE] rounded-md focus:outline-none focus:border-[#0F4C3A] disabled:opacity-60 resize-none"
+                  className="w-full px-3 py-2 text-sm border border-kb-border rounded-md focus:outline-none focus:border-kb-emerald-border disabled:opacity-60 resize-none"
                 />
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-[#52605A]">{commentInput.length}/800</span>
+                  <span className="text-[10px] text-kb-muted">{commentInput.length}/800</span>
                   <button
                     type="submit"
                     disabled={!isAuthenticated || commentSending || !commentInput.trim()}
@@ -2188,12 +2169,12 @@ export function LiveClassroomView({
           {sideTab === 'people' && (
             <div className="flex-1 overflow-y-auto p-4 divide-y divide-[#E2E5DE]">
               {moderationError && (
-                <div className="mb-3 px-3 py-2 rounded bg-[#FEF3F2] border border-[#B42318]/25 text-[11px] text-[#B42318]">
+                <div className="mb-3 px-3 py-2 rounded bg-kb-danger-soft border border-[#B42318]/25 text-[11px] text-kb-danger-text">
                   {moderationError}
                 </div>
               )}
               {activeParticipants.length === 0 ? (
-                <p className="text-sm text-[#52605A] py-4">Connecting to live room roster...</p>
+                <p className="text-sm text-kb-muted py-4">Connecting to live room roster...</p>
               ) : (
                 activeParticipants.map((p) => {
                     const isSelf = p.userId === userId;
@@ -2204,22 +2185,22 @@ export function LiveClassroomView({
                       <div key={p.clientId} className="py-3 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-[#13201B] truncate">
+                            <p className="text-sm font-medium text-kb-ink truncate">
                               {p.name}
-                              {isSelf && <span className="text-xs font-normal text-[#52605A]"> (You)</span>}
+                              {isSelf && <span className="text-xs font-normal text-kb-muted"> (You)</span>}
                             </p>
-                            <p className="text-xs text-[#52605A]">{p.role}</p>
+                            <p className="text-xs text-kb-muted">{p.role}</p>
                           </div>
                           <div className="flex flex-col items-end gap-1 shrink-0">
                             {p.handRaised && (
-                              <span className="text-[11px] font-semibold text-[#7A5616] whitespace-nowrap">
+                              <span className="text-[11px] font-semibold text-kb-brass-dark whitespace-nowrap">
                                 Hand Raised
                               </span>
                             )}
                             {!peerIsStaff && (
                               <span
                                 className={`text-[10px] font-medium whitespace-nowrap ${
-                                  p.canSpeak && !p.forceMuted ? 'text-[#0F4C3A]' : 'text-[#52605A]'
+                                  p.canSpeak && !p.forceMuted ? 'text-kb-emerald-text' : 'text-kb-muted'
                                 }`}
                               >
                                 {p.canSpeak && !p.forceMuted ? 'Allowed to Speak' : 'Muted'}
@@ -2234,7 +2215,7 @@ export function LiveClassroomView({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleMuteParticipant(p.userId).catch(() => {})}
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold border border-[#E2E5DE] text-[#13201B] rounded hover:bg-[#F1F2EE] disabled:opacity-50 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold border border-kb-border text-kb-ink rounded hover:bg-kb-subtle disabled:opacity-50 cursor-pointer"
                               >
                                 <MicOff className="w-3 h-3" />
                                 Mute
@@ -2254,7 +2235,7 @@ export function LiveClassroomView({
                               type="button"
                               disabled={busy}
                               onClick={() => void handleRemoveParticipant(p.userId).catch(() => {})}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold border border-[#B42318]/30 text-[#B42318] bg-[#FEF3F2] rounded hover:bg-[#FEE4E2] disabled:opacity-50 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold border border-[#B42318]/30 text-kb-danger-text bg-kb-danger-soft rounded hover:bg-kb-danger-soft-alt disabled:opacity-50 cursor-pointer"
                             >
                               <UserX className="w-3 h-3" />
                               Remove
@@ -2271,19 +2252,19 @@ export function LiveClassroomView({
           {sideTab === 'resources' && (
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {sessionResources.length === 0 ? (
-                <p className="text-sm text-[#52605A]">No handouts attached to this class yet.</p>
+                <p className="text-sm text-kb-muted">No handouts attached to this class yet.</p>
               ) : (
                 sessionResources.map((res) => (
-                  <div key={res.id} className="border-b border-[#E2E5DE] pb-4 last:border-b-0 space-y-1">
-                    <p className="text-[11px] text-[#52605A]">{res.kind} · {res.authorName}</p>
-                    <h3 className="text-sm font-semibold text-[#13201B]">{res.title}</h3>
-                    <p className="text-xs text-[#52605A] leading-relaxed">{res.summary}</p>
+                  <div key={res.id} className="border-b border-kb-border pb-4 last:border-b-0 space-y-1">
+                    <p className="text-[11px] text-kb-muted">{res.kind} · {res.authorName}</p>
+                    <h3 className="text-sm font-semibold text-kb-ink">{res.title}</h3>
+                    <p className="text-xs text-kb-muted leading-relaxed">{res.summary}</p>
                     {res.url && (
                       <a
                         href={res.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F4C3A] underline underline-offset-4 pt-1"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-kb-emerald-text underline underline-offset-4 pt-1"
                       >
                         Open Link
                         <ExternalLink className="w-3 h-3" />

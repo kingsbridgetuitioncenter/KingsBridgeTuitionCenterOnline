@@ -199,32 +199,34 @@ export function subscribeToClassroom(
 
   const strokesQuery = query(
     collection(db, 'classRooms', roomId, 'strokes'),
-    orderBy('createdAt', 'asc'),
-    limit(250),
+    orderBy('createdAt', 'desc'),
+    limit(120),
   );
   unsubs.push(
     onSnapshot(
       strokesQuery,
       (snap) => {
         callbacks.onStatus(true);
-        const list: ClassroomStroke[] = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            tool: (data.tool as DrawTool) || 'pen',
-            color: String(data.color || '#0F4C3A'),
-            width: Number(data.width || 3),
-            points: decodePoints(data.pointsJson),
-            startX: typeof data.startX === 'number' ? data.startX : undefined,
-            startY: typeof data.startY === 'number' ? data.startY : undefined,
-            endX: typeof data.endX === 'number' ? data.endX : undefined,
-            endY: typeof data.endY === 'number' ? data.endY : undefined,
-            text: typeof data.text === 'string' && data.text ? data.text : undefined,
-            authorId: String(data.authorId || ''),
-            authorName: String(data.authorName || 'Member'),
-            createdAt: tsToMillis(data.createdAt),
-          };
-        });
+        const list: ClassroomStroke[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              tool: (data.tool as DrawTool) || 'pen',
+              color: String(data.color || '#0F4C3A'),
+              width: Number(data.width || 3),
+              points: decodePoints(data.pointsJson),
+              startX: typeof data.startX === 'number' ? data.startX : undefined,
+              startY: typeof data.startY === 'number' ? data.startY : undefined,
+              endX: typeof data.endX === 'number' ? data.endX : undefined,
+              endY: typeof data.endY === 'number' ? data.endY : undefined,
+              text: typeof data.text === 'string' && data.text ? data.text : undefined,
+              authorId: String(data.authorId || ''),
+              authorName: String(data.authorName || 'Member'),
+              createdAt: tsToMillis(data.createdAt),
+            };
+          })
+          .reverse();
         callbacks.onStrokes(list);
       },
       (err) => {
@@ -238,7 +240,7 @@ export function subscribeToClassroom(
   const messagesQuery = query(
     collection(db, 'classRooms', roomId, 'messages'),
     orderBy('createdAt', 'desc'),
-    limit(120),
+    limit(50),
   );
   unsubs.push(
     onSnapshot(
@@ -270,7 +272,7 @@ export function subscribeToClassroom(
 
   const participantsQuery = query(
     collection(db, 'classRooms', roomId, 'participants'),
-    limit(120),
+    limit(60),
   );
   unsubs.push(
     onSnapshot(
@@ -466,7 +468,7 @@ export async function upsertClassroomParticipant(
   }
 }
 
-export const PARTICIPANT_STALE_MS = 150_000;
+export const PARTICIPANT_STALE_MS = 420_000;
 
 export function isParticipantActive(
   participant: {removed?: boolean; joinedAt: number},
@@ -584,7 +586,7 @@ export function subscribeToClassroomComments(
   const commentsQuery = query(
     collection(db, 'classRooms', roomId, 'comments'),
     orderBy('createdAt', 'desc'),
-    limit(150),
+    limit(50),
   );
   return onSnapshot(
     commentsQuery,
