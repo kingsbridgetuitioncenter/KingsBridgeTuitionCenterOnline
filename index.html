@@ -31,12 +31,13 @@
             var meta = document.querySelector('meta[name="theme-color"]');
             if (meta) meta.setAttribute('content', '#0F1613');
           }
+          localStorage.removeItem('kb_school_mode_v1');
           var params = new URLSearchParams(window.location.search);
           var reqView = params.get('view');
           var isSchool = reqView === 'school' || reqView === 'reports';
           var schoolName = (params.get('name') || '').trim();
           if (!isSchool) {
-            var sm = localStorage.getItem('kb_school_mode_v1');
+            var sm = localStorage.getItem('kb_school_mode_v2');
             if (sm) {
               var parsed = JSON.parse(sm);
               if (parsed && parsed.active === true) {

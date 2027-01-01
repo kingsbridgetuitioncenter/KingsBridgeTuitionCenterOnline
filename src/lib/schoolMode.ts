@@ -1,4 +1,5 @@
-const SCHOOL_MODE_KEY = 'kb_school_mode_v1';
+const SCHOOL_MODE_KEY = 'kb_school_mode_v2';
+const LEGACY_SCHOOL_MODE_KEY = 'kb_school_mode_v1';
 const DEFAULT_TITLE = 'KingsBridge Tuition Center — Monze, Zambia | ECZ & Online Classes';
 const DEFAULT_APPLE_TITLE = 'KingsBridge';
 
@@ -9,6 +10,7 @@ interface StoredSchoolMode {
 
 export function readStoredSchoolMode(): StoredSchoolMode | null {
   try {
+    window.localStorage.removeItem(LEGACY_SCHOOL_MODE_KEY);
     const raw = window.localStorage.getItem(SCHOOL_MODE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSchoolMode>;
@@ -26,6 +28,7 @@ export function readStoredSchoolMode(): StoredSchoolMode | null {
 
 export function saveStoredSchoolMode(schoolName?: string): void {
   try {
+    window.localStorage.removeItem(LEGACY_SCHOOL_MODE_KEY);
     const existing = readStoredSchoolMode();
     const cleanName = (schoolName || existing?.schoolName || '').trim().slice(0, 120);
     const payload: StoredSchoolMode = cleanName ? {active: true, schoolName: cleanName} : {active: true};
@@ -37,6 +40,7 @@ export function saveStoredSchoolMode(schoolName?: string): void {
 
 export function clearStoredSchoolMode(): void {
   try {
+    window.localStorage.removeItem(LEGACY_SCHOOL_MODE_KEY);
     window.localStorage.removeItem(SCHOOL_MODE_KEY);
   } catch {
     // Ignore storage errors.

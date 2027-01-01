@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Building2, Check, Eye, EyeOff, KeyRound, Mail, X} from 'lucide-react';
+import {Building2, Check, Eye, EyeOff, KeyRound, Mail, Trash2, X} from 'lucide-react';
 import {
   createSchoolAuthAccount,
   sendResetEmail,
@@ -14,6 +14,7 @@ interface AddSchoolModalProps {
   isAdmin?: boolean;
   focusPassword?: boolean;
   onSaved: (school: SchoolRecord, isNew: boolean) => void;
+  onDelete?: () => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -35,6 +36,7 @@ export function AddSchoolModal({
   isAdmin = true,
   focusPassword = false,
   onSaved,
+  onDelete,
   onClose,
 }: AddSchoolModalProps) {
   useBackHandler(true, onClose);
@@ -48,6 +50,8 @@ export function AddSchoolModal({
   const [motto, setMotto] = useState(existingSchool?.motto || '');
   const [headTeacher, setHeadTeacher] = useState(existingSchool?.headTeacher || '');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -392,22 +396,67 @@ export function AddSchoolModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-kb-border">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 text-xs text-kb-muted hover:text-kb-ink cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
-          >
-            <Check className="w-3.5 h-3.5" />
-            {saving ? 'Saving...' : existingSchool ? 'Save Changes' : 'Create School'}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-kb-border">
+          <div>
+            {existingSchool && isAdmin && onDelete && (
+              confirmDelete ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-kb-danger-text">Delete school &amp; marks?</span>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={async () => {
+                      setDeleting(true);
+                      setError('');
+                      try {
+                        await onDelete();
+                      } catch {
+                        setError('Could not delete school. Please try again.');
+                        setDeleting(false);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 text-[11px] font-semibold bg-[#B42318] text-white rounded-md disabled:opacity-60 cursor-pointer"
+                  >
+                    {deleting ? 'Deleting...' : 'Confirm'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-2 py-1.5 text-[11px] text-kb-muted cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-[#B42318]/30 rounded-md bg-kb-danger-soft-alt text-kb-danger-text cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete School
+                </button>
+              )
+            )}
+          </div>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 text-xs text-kb-muted hover:text-kb-ink cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || deleting}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              {saving ? 'Saving...' : existingSchool ? 'Save Changes' : 'Create School'}
+            </button>
+          </div>
         </div>
       </form>
     </div>

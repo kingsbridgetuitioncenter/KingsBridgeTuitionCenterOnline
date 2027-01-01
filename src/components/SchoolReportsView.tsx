@@ -577,6 +577,7 @@ export function SchoolReportsView({
             setFocusSchoolPassword(false);
             notify(`Updated details for ${updated.name}.`);
           }}
+          onDelete={isAdmin && onSchoolDeleted ? handleDeleteSchool : undefined}
           onClose={() => {
             setShowEditSchool(false);
             setFocusSchoolPassword(false);

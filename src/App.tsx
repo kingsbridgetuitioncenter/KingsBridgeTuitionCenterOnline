@@ -392,10 +392,6 @@ export default function App() {
   }, [view, activeSchool?.name, schoolNameHint]);
 
   useEffect(() => {
-    if (isSchoolOnlyUrl()) {
-      const urlName = (new URLSearchParams(window.location.search).get('name') || '').trim().slice(0, 120);
-      saveStoredSchoolMode(urlName || undefined);
-    }
     void testConnection();
     void fetchPublicCourses().then((remote) => {
       if (remote.length > 0) setPublicCourses(remote);
@@ -446,6 +442,7 @@ export default function App() {
 
   useEffect(() => {
     if (view !== 'school' || isAdmin) return;
+    if (!isSchoolOnlyUrl() && !readStoredSchoolMode()?.active) return;
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.get('view') !== 'school' && url.searchParams.get('view') !== 'reports') {
@@ -514,10 +511,14 @@ export default function App() {
         return;
       }
 
-      // Clear stale school mode if a KingsBridge staff/admin opens the main site directly.
-      if (staffFlag && !isSchoolOnlyUrl() && schoolLinkModeRef.current) {
+      // Clear stale school mode if a KingsBridge staff/admin or non-school account opens the main site directly.
+      if ((staffFlag || schoolList.length === 0) && !isSchoolOnlyUrl() && schoolLinkModeRef.current) {
         schoolLinkModeRef.current = false;
         clearStoredSchoolMode();
+        if (!pendingLiveLinkRef.current) {
+          navigateView('portal', {replace: true});
+          return;
+        }
       }
 
       // If someone opened the standalone ?view=school link directly, stay on the school view.
@@ -753,7 +754,8 @@ export default function App() {
 
   const handleSignOut = async () => {
     const uid = lastAuthUidRef.current || auth.currentUser?.uid || null;
-    const stayOnSchoolPage = schoolLinkModeRef.current && !isAdmin;
+    const isRealSchoolUser = Boolean(!isAdmin && !isStaff && activeSchool);
+    const stayOnSchoolPage = isRealSchoolUser || (isSchoolOnlyUrl() && !isAdmin);
     const rememberedName = activeSchool?.name || schoolNameHint;
     clearUidCaches(uid);
     clearSessionView();
@@ -763,8 +765,10 @@ export default function App() {
     setActiveSchool(null);
     setSchools([]);
     setPortalTab('overview');
-    if (stayOnSchoolPage || (schoolLinkModeRef.current && isSchoolOnlyUrl())) {
-      saveStoredSchoolMode(rememberedName || undefined);
+    if (stayOnSchoolPage) {
+      if (isRealSchoolUser) {
+        saveStoredSchoolMode(rememberedName || undefined);
+      }
       setView('school');
       const query = rememberedName
         ? `?view=school&name=${encodeURIComponent(rememberedName)}`

@@ -1760,7 +1760,20 @@ export async function updateSchoolDetails(
 
 export async function deleteSchoolRecord(schoolId: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'schools', schoolId));
+    const [learnersSnap, resultsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'schools', schoolId, 'learners'), limit(500))),
+      getDocs(query(collection(db, 'schools', schoolId, 'results'), limit(500))),
+    ]);
+    const refs = [
+      ...learnersSnap.docs.map((d) => d.ref),
+      ...resultsSnap.docs.map((d) => d.ref),
+      doc(db, 'schools', schoolId),
+    ];
+    for (let i = 0; i < refs.length; i += 400) {
+      const batch = writeBatch(db);
+      refs.slice(i, i + 400).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `schools/${schoolId}`);
   }
