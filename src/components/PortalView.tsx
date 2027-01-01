@@ -1748,6 +1748,9 @@ export function PortalView({
               Sign Out
             </button>
           </div>
+          <p className="text-[10px] text-kb-muted pt-2 border-t border-kb-border">
+            Developed by Star Tech Solutions Ltd
+          </p>
         </div>
       </aside>
 

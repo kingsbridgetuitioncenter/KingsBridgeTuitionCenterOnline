@@ -895,6 +895,7 @@ export function PublicView({
               className="h-14 w-auto object-contain"
             />
             <p className="text-xs">© {new Date().getFullYear()} KingsBridge Tuition Center · Monze, Zambia. Founded by {CENTER_CONTACT.founderFullName}.</p>
+            <p className="text-[11px] text-kb-muted">Developed by Star Tech Solutions Ltd</p>
           </div>
           <div className="flex flex-wrap items-center gap-6 text-xs">
             <a href="#programs" className="hover:text-kb-ink">Programs</a>

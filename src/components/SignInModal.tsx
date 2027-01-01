@@ -215,6 +215,9 @@ export function SignInModal({
         <p className="text-[11px] text-kb-muted text-center leading-relaxed">
           Staff &amp; tutors use Google Sign-In. Learners can sign in with the email and password provided by Mr. Moonze.
         </p>
+        <p className="text-[10px] text-kb-muted text-center pt-1 border-t border-kb-border">
+          Developed by Star Tech Solutions Ltd
+        </p>
       </div>
     </div>
   );
