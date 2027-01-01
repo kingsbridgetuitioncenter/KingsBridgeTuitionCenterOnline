@@ -65,6 +65,7 @@ import {
   createStudent,
   createTutorInvite,
   deleteAdminInvite,
+  deleteAssessment,
   deleteClassSession,
   deleteEczQuiz,
   deletePublicTutor,
@@ -307,6 +308,7 @@ export function PortalView({
 
   useBackHandler(showTimetableModal, () => setShowTimetableModal(false));
   useBackHandler(showPasswordModal, () => setShowPasswordModal(false));
+  const [confirmDeleteAssessmentId, setConfirmDeleteAssessmentId] = useState<string | null>(null);
   const [showCourseForm, setShowCourseForm] = useState(false);
   const [courseTitle, setCourseTitle] = useState('');
   const [courseSubject, setCourseSubject] = useState<SubjectCategory>('Mathematics');
@@ -3783,6 +3785,8 @@ export function PortalView({
                 courses={courses}
                 sessions={sessions}
                 isStaff={isStaff}
+                isAdmin={isAdmin}
+                currentUserId={profile.uid}
                 onOpenReport={(student, rankInfo, filteredGrades) => {
                   setReportRankInfo(rankInfo);
                   setReportGradesOverride(filteredGrades);
@@ -3849,8 +3853,52 @@ export function PortalView({
                         <h3 className="text-sm font-semibold text-kb-ink">{a.title}</h3>
                         <p className="text-xs text-kb-muted">{a.feedback}</p>
                       </div>
-                      <div className="font-mono text-lg font-semibold text-kb-emerald-text tabular-nums shrink-0">
-                        {a.score} / {a.maxScore}
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="font-mono text-lg font-semibold text-kb-emerald-text tabular-nums">
+                          {a.score} / {a.maxScore}
+                        </div>
+                        {(isAdmin || (isStaff && a.authorUid === profile.uid)) &&
+                          (confirmDeleteAssessmentId === a.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={async () => {
+                                  setActionBusy(true);
+                                  try {
+                                    await deleteAssessment(a.id);
+                                    setConfirmDeleteAssessmentId(null);
+                                    await onRefresh();
+                                    notify(`Deleted result "${a.title}" for ${a.studentName}.`);
+                                  } catch {
+                                    notify('Could not delete result.');
+                                  } finally {
+                                    setActionBusy(false);
+                                  }
+                                }}
+                                className="px-2.5 py-1 text-xs font-semibold rounded bg-[#B42318] text-white hover:bg-[#912018] disabled:opacity-60 cursor-pointer"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteAssessmentId(null)}
+                                className="px-2 py-1 text-xs text-kb-muted hover:text-kb-ink cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAssessmentId(a.id)}
+                              aria-label={`Delete ${a.title} for ${a.studentName}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium border border-[#B42318]/30 rounded bg-kb-danger-soft-alt text-kb-danger-text hover:opacity-90 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
+                          ))}
                       </div>
                     </div>
                   ))
@@ -5535,6 +5583,8 @@ export function PortalView({
           attendance={attendance}
           rankInfo={reportRankInfo}
           isStaff={isStaff}
+          isAdmin={isAdmin}
+          currentUserId={profile.uid}
           onSaved={async (msg) => {
             await onRefresh();
             notify(msg);

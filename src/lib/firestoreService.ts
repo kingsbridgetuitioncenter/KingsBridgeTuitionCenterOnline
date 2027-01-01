@@ -881,6 +881,14 @@ export async function updateAssessment(
   }
 }
 
+export async function deleteAssessment(assessmentId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'assessments', assessmentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `assessments/${assessmentId}`);
+  }
+}
+
 export interface BatchAssessmentEntry {
   existingId?: string;
   studentId: string;

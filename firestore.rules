@@ -640,7 +640,7 @@ service cloud.firestore {
         && incoming().authorUid == existing().authorUid
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'score', 'maxScore', 'gradeLabel', 'feedback']);
-      allow delete: if isAdmin() && isValidId(assessmentId);
+      allow delete: if isValidId(assessmentId) && (isAdmin() || (isStaff() && existing().authorUid == request.auth.uid));
     }
 
     // Tuition invoices

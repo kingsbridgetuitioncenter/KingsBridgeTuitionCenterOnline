@@ -1,8 +1,9 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Check, Download, Edit3, Eye, FileSpreadsheet, MessageSquare, Trophy, X} from 'lucide-react';
+import {Check, Download, Edit3, Eye, FileSpreadsheet, MessageSquare, Trash2, Trophy, X} from 'lucide-react';
 import {LEARNER_LEVELS, PUBLIC_COURSES_FALLBACK, getStudentPaidSubjects} from '../lib/catalog';
 import {
   batchSaveAssessments,
+  deleteAssessment,
   updateAssessment,
   updateStudentNotes,
   type BatchAssessmentEntry,
@@ -31,6 +32,8 @@ interface ClassReportCardsPanelProps {
   courses: Course[];
   sessions?: ClassSession[];
   isStaff: boolean;
+  isAdmin?: boolean;
+  currentUserId?: string;
   onOpenReport: (student: Student, rankInfo?: ReportCardRankInfo, filteredGrades?: Assessment[]) => void;
   onSaved: (message: string) => Promise<void> | void;
   onError: (message: string) => void;
@@ -48,6 +51,8 @@ export function ClassReportCardsPanel({
   courses,
   sessions = [],
   isStaff,
+  isAdmin = false,
+  currentUserId = '',
   onOpenReport,
   onSaved,
   onError,
@@ -77,6 +82,26 @@ export function ClassReportCardsPanel({
   const [editMaxScore, setEditMaxScore] = useState('100');
   const [editFeedback, setEditFeedback] = useState('');
   const [savingResult, setSavingResult] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingResult, setDeletingResult] = useState(false);
+
+  const canDeleteResult = (a: Assessment) =>
+    isAdmin || (isStaff && Boolean(currentUserId) && a.authorUid === currentUserId);
+
+  const handleDeleteResult = async (a: Assessment) => {
+    setDeletingResult(true);
+    try {
+      await deleteAssessment(a.id);
+      setConfirmDeleteId(null);
+      if (editingAssessmentId === a.id) setEditingAssessmentId(null);
+      await onSaved(`Deleted result "${a.title}" for ${a.studentName}.`);
+    } catch (err) {
+      console.error('Failed to delete assessment:', err);
+      onError('Could not delete result. You can only delete marks you entered (or ask an admin).');
+    } finally {
+      setDeletingResult(false);
+    }
+  };
 
   useBackHandler(showBatchEntry, () => setShowBatchEntry(false));
   useBackHandler(editingStudentId !== null, () => {
@@ -919,19 +944,53 @@ export function ClassReportCardsPanel({
                                               <p className="text-[11px] text-kb-muted truncate">{g.feedback}</p>
                                             )}
                                           </div>
-                                          <div className="flex items-center gap-3 shrink-0">
+                                          <div className="flex flex-wrap items-center gap-2 shrink-0">
                                             <span className="font-mono font-semibold text-kb-emerald-text tabular-nums">
                                               {g.score}/{g.maxScore}
                                             </span>
                                             <span className="text-kb-ink">{g.gradeLabel}</span>
                                             <button
                                               type="button"
-                                              onClick={() => startEditResult(g)}
+                                              onClick={() => {
+                                                setConfirmDeleteId(null);
+                                                startEditResult(g);
+                                              }}
                                               className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-kb-border rounded bg-kb-canvas text-kb-ink hover:bg-kb-subtle cursor-pointer"
                                             >
                                               <Edit3 className="w-3 h-3 text-kb-brass-text" />
                                               Edit Result
                                             </button>
+                                            {canDeleteResult(g) &&
+                                              (confirmDeleteId === g.id ? (
+                                                <div className="inline-flex items-center gap-1">
+                                                  <button
+                                                    type="button"
+                                                    disabled={deletingResult}
+                                                    onClick={() => handleDeleteResult(g)}
+                                                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded bg-[#B42318] text-white hover:bg-[#912018] disabled:opacity-60 cursor-pointer"
+                                                  >
+                                                    {deletingResult ? 'Deleting...' : 'Confirm'}
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    disabled={deletingResult}
+                                                    onClick={() => setConfirmDeleteId(null)}
+                                                    className="px-2 py-1 text-[11px] text-kb-muted hover:text-kb-ink cursor-pointer"
+                                                  >
+                                                    Cancel
+                                                  </button>
+                                                </div>
+                                              ) : (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setConfirmDeleteId(g.id)}
+                                                  aria-label={`Delete result ${g.title}`}
+                                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[#B42318]/30 rounded bg-kb-danger-soft-alt text-kb-danger-text hover:opacity-90 cursor-pointer"
+                                                >
+                                                  <Trash2 className="w-3 h-3" />
+                                                  Delete
+                                                </button>
+                                              ))}
                                           </div>
                                         </div>
                                       )}
