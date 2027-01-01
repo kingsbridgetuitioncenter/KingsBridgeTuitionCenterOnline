@@ -21,6 +21,7 @@ import {
 } from './lib/firestoreService';
 import type {QuizSet} from './lib/eczQuizzes';
 import {PREVIEW_RESOURCES, PREVIEW_SESSION, PUBLIC_COURSES_FALLBACK, canLearnerAttendSession} from './lib/catalog';
+import {consumeBackPop} from './lib/backStack';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {PublicView} from './components/PublicView';
 import {PortalView} from './components/PortalView';
@@ -286,6 +287,7 @@ export default function App() {
     }
 
     const onPopState = (event: PopStateEvent) => {
+      if (consumeBackPop(event.state)) return;
       const state = (event.state || {}) as Partial<KbHistoryState>;
       historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
       pendingLiveLinkRef.current = null;

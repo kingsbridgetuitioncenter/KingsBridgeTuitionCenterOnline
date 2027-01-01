@@ -38,6 +38,7 @@ import {
 import type {VideoCallState} from './BuiltInVideoPanel';
 import {SfuVideoPanel} from './SfuVideoPanel';
 import {ThemeToggle} from './ThemeToggle';
+import {useBackHandler} from '../lib/backStack';
 import {
   isSfuConfigured,
   leaveSfuRoom,
@@ -714,6 +715,13 @@ export function LiveClassroomView({
       }
     }
   }, [stageMode, boardFocused]);
+
+  useBackHandler(boardFocused, () => {
+    setBoardFocused(false);
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      void document.exitFullscreen().catch(() => {});
+    }
+  });
 
   useEffect(() => {
     participantsInitializedRef.current = false;

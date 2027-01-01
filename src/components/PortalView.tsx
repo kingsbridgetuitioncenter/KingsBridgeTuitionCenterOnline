@@ -107,6 +107,7 @@ import {FeeReceiptModal, ReportCardModal} from './ReportCardModal';
 import {PWAInstallButton} from './PWAInstallButton';
 import {SetPasswordModal} from './SetPasswordModal';
 import {ThemeToggle} from './ThemeToggle';
+import {useBackHandler} from '../lib/backStack';
 import type {
   AdminInvite,
   Assessment,
@@ -303,6 +304,9 @@ export function PortalView({
   const [showTimetableModal, setShowTimetableModal] = useState(false);
 
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+
+  useBackHandler(showTimetableModal, () => setShowTimetableModal(false));
+  useBackHandler(showPasswordModal, () => setShowPasswordModal(false));
   const [showCourseForm, setShowCourseForm] = useState(false);
   const [courseTitle, setCourseTitle] = useState('');
   const [courseSubject, setCourseSubject] = useState<SubjectCategory>('Mathematics');

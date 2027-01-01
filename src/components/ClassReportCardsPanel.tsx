@@ -21,6 +21,7 @@ import {
   matchesTermFilter,
   type StudentRankingRow,
 } from '../lib/reportRanking';
+import {useBackHandler} from '../lib/backStack';
 import type {Assessment, AttendanceRecord, ClassSession, Course, Student} from '../types';
 
 interface ClassReportCardsPanelProps {
@@ -76,6 +77,12 @@ export function ClassReportCardsPanel({
   const [editMaxScore, setEditMaxScore] = useState('100');
   const [editFeedback, setEditFeedback] = useState('');
   const [savingResult, setSavingResult] = useState(false);
+
+  useBackHandler(showBatchEntry, () => setShowBatchEntry(false));
+  useBackHandler(editingStudentId !== null, () => {
+    setEditingStudentId(null);
+    setEditingAssessmentId(null);
+  });
 
   const openStudentEditor = (student: Student) => {
     if (editingStudentId === student.id) {

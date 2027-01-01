@@ -25,6 +25,7 @@ import {
   type QuizSet,
 } from '../lib/eczQuizzes';
 import {ThemeToggle} from './ThemeToggle';
+import {useBackHandler} from '../lib/backStack';
 import type {QuizAttempt, Student} from '../types';
 
 interface QuizzesViewProps {
@@ -194,42 +195,20 @@ export function QuizzesView({
       ? quizSubject
       : creatableSubjects[0] || '';
 
-  const quizHistoryPushedRef = useRef(false);
+  useBackHandler(selectedSet !== null, () => {
+    setSelectedSet(null);
+  });
 
   const handleStart = (quiz: QuizSet) => {
     setSelectedSet(quiz);
     setAnswers({});
     setSubmitted(false);
     setSavedNotice(false);
-    if (!quizHistoryPushedRef.current) {
-      quizHistoryPushedRef.current = true;
-      window.history.pushState(
-        {...(window.history.state || {}), kbQuizOpen: true},
-        '',
-        window.location.href,
-      );
-    }
   };
 
   const handleCloseQuiz = () => {
-    if (quizHistoryPushedRef.current) {
-      quizHistoryPushedRef.current = false;
-      window.history.back();
-      return;
-    }
     setSelectedSet(null);
   };
-
-  useEffect(() => {
-    const onPopState = () => {
-      if (quizHistoryPushedRef.current) {
-        quizHistoryPushedRef.current = false;
-        setSelectedSet(null);
-      }
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
 
   const handleSubmit = async () => {
     if (!selectedSet) return;

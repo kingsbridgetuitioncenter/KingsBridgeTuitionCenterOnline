@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {Eye, EyeOff, Lock, Mail, X} from 'lucide-react';
 import {ASSETS} from '../lib/catalog';
+import {useBackHandler} from '../lib/backStack';
 
 interface SignInModalProps {
   onClose: () => void;
@@ -15,6 +16,7 @@ export function SignInModal({
   onEmailSignIn,
   onResetPassword,
 }: SignInModalProps) {
+  useBackHandler(true, onClose);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

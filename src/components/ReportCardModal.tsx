@@ -4,6 +4,7 @@ import {ASSETS, CENTER_CONTACT, formatCurrency} from '../lib/catalog';
 import {updateAssessment, updateStudentNotes} from '../lib/firestoreService';
 import {downloadFeeReceiptPdf, downloadReportCardPdf, type ReportCardRankInfo} from '../lib/pdfExport';
 import {computeEczGrade, formatOrdinal} from '../lib/reportRanking';
+import {useBackHandler} from '../lib/backStack';
 import type {Assessment, AttendanceRecord, PaymentReceipt, Student} from '../types';
 
 interface ReportCardModalProps {
@@ -27,6 +28,7 @@ export function ReportCardModal({
   onError,
   onClose,
 }: ReportCardModalProps) {
+  useBackHandler(true, onClose);
   const [localNotes, setLocalNotes] = useState(student.notes || '');
   const [localAssessments, setLocalAssessments] = useState<Assessment[]>(assessments);
   const [editingComment, setEditingComment] = useState(false);
@@ -409,6 +411,7 @@ interface FeeReceiptModalProps {
 }
 
 export function FeeReceiptModal({receipt, onClose}: FeeReceiptModalProps) {
+  useBackHandler(true, onClose);
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto print-sheet">
       <div className="bg-kb-surface border border-kb-border rounded-lg max-w-lg w-full p-8 space-y-6 shadow-xl print-sheet">
