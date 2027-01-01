@@ -843,6 +843,97 @@ export async function createAssessment(input: {
   }
 }
 
+export async function updateAssessment(
+  assessmentId: string,
+  input: {
+    title: string;
+    score: number;
+    maxScore: number;
+    gradeLabel: string;
+    feedback: string;
+  },
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Not signed in');
+  const maxScore = Math.max(1, Math.min(1000, Number(input.maxScore) || 100));
+  const score = Math.max(0, Math.min(maxScore, Number(input.score) || 0));
+  try {
+    await updateDoc(doc(db, 'assessments', assessmentId), {
+      title: input.title.trim().slice(0, 120),
+      score,
+      maxScore,
+      gradeLabel: input.gradeLabel.trim().slice(0, 16),
+      feedback: input.feedback.trim().slice(0, 600),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `assessments/${assessmentId}`);
+  }
+}
+
+export interface BatchAssessmentEntry {
+  existingId?: string;
+  studentId: string;
+  studentName: string;
+  parentUid: string;
+  courseTitle: string;
+  title: string;
+  score: number;
+  maxScore: number;
+  gradeLabel: string;
+  feedback: string;
+}
+
+export async function batchSaveAssessments(entries: BatchAssessmentEntry[]): Promise<number> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Not signed in');
+  if (entries.length === 0) return 0;
+
+  // Firestore writeBatch supports up to 500 operations; chunk safely at 400.
+  let savedCount = 0;
+  for (let i = 0; i < entries.length; i += 400) {
+    const chunk = entries.slice(i, i + 400);
+    const batch = writeBatch(db);
+    for (const entry of chunk) {
+      const maxScore = Math.max(1, Math.min(1000, Number(entry.maxScore) || 100));
+      const score = Math.max(0, Math.min(maxScore, Number(entry.score) || 0));
+      const cleanTitle = entry.title.trim().slice(0, 120);
+      const cleanGrade = entry.gradeLabel.trim().slice(0, 16);
+      const cleanFeedback = entry.feedback.trim().slice(0, 600);
+      if (entry.existingId) {
+        batch.update(doc(db, 'assessments', entry.existingId), {
+          title: cleanTitle,
+          score,
+          maxScore,
+          gradeLabel: cleanGrade,
+          feedback: cleanFeedback,
+        });
+      } else {
+        const id = makeDocId('grade');
+        batch.set(doc(db, 'assessments', id), {
+          studentId: entry.studentId,
+          studentName: entry.studentName.trim().slice(0, 100),
+          parentUid: entry.parentUid.slice(0, 128),
+          courseTitle: entry.courseTitle.trim().slice(0, 120),
+          title: cleanTitle,
+          score,
+          maxScore,
+          gradeLabel: cleanGrade,
+          feedback: cleanFeedback,
+          authorUid: uid,
+          createdAt: serverTimestamp(),
+        });
+      }
+      savedCount += 1;
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'assessments');
+    }
+  }
+  return savedCount;
+}
+
 export async function createInvoice(input: {
   studentId: string;
   studentName: string;

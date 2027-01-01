@@ -405,14 +405,41 @@ export function downloadReceiptsPdf(receipts: PaymentReceipt[]): void {
   });
 }
 
-export function downloadReportCardPdf(
+function formatRankLabel(position: number | null | undefined, totalRanked: number | undefined): string {
+  if (!position || !totalRanked) return 'Pending';
+  const abs = Math.abs(Math.round(position));
+  const mod100 = abs % 100;
+  const suffix =
+    mod100 >= 11 && mod100 <= 13
+      ? 'th'
+      : abs % 10 === 1
+        ? 'st'
+        : abs % 10 === 2
+          ? 'nd'
+          : abs % 10 === 3
+            ? 'rd'
+            : 'th';
+  return `${abs}${suffix} of ${totalRanked}`;
+}
+
+export interface ReportCardRankInfo {
+  position: number | null;
+  totalRanked: number;
+  filterLabel?: string;
+}
+
+function renderReportCardPage(
+  doc: jsPDF,
   student: Student,
-  assessments: Assessment[],
+  studentGrades: Assessment[],
   attendance: AttendanceRecord[],
+  rankInfo?: ReportCardRankInfo,
 ): void {
-  const studentGrades = assessments.filter(
-    (a) => a.studentId === student.id || a.studentName === student.fullName,
-  );
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const usableWidth = pageWidth - margin * 2;
+
   const studentAtt = attendance.filter(
     (r) => r.studentId === student.id || r.studentName === student.fullName,
   );
@@ -420,34 +447,227 @@ export function downloadReportCardPdf(
   const averagePct =
     studentGrades.length > 0
       ? Math.round(
-          studentGrades.reduce(
+          (studentGrades.reduce(
             (sum, g) => sum + (g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0),
             0,
-          ) / studentGrades.length,
-        )
+          ) /
+            studentGrades.length) *
+            10,
+        ) / 10
+      : null;
+
+  const subtitle = [
+    `Level: ${student.gradeLevel}`,
+    `Program: ${student.primaryCourse}`,
+    rankInfo?.filterLabel || '',
+  ]
+    .filter(Boolean)
+    .join('  ·  ');
+
+  let y = drawBrandHeader(doc, `Official Term Report Card — ${student.fullName}`, subtitle);
+
+  const summaryLines = [
+    `Learner: ${student.fullName}  |  Parent / Guardian: ${student.parentName}`,
+    `Average Score: ${averagePct !== null ? `${averagePct}%` : 'Pending'}  |  Class Position: ${formatRankLabel(rankInfo?.position, rankInfo?.totalRanked)}  |  Attendance: ${student.attendanceRate}%${studentAtt.length > 0 ? ` (${presentCount}/${studentAtt.length})` : ''}`,
+    `General Comment: ${student.notes || 'Consistent attendance and participation encouraged ahead of ECZ examinations.'}`,
+  ];
+
+  doc.setFillColor(...ROW_ALT);
+  doc.setDrawColor(...BORDER_LIGHT);
+  const boxHeight = summaryLines.length * 5.2 + 5;
+  doc.roundedRect(margin, y - 1, usableWidth, boxHeight, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...TEXT_DARK);
+  summaryLines.forEach((line, idx) => {
+    const trimmed = doc.splitTextToSize(line, usableWidth - 6) as string[];
+    doc.text(trimmed[0] || '', margin + 3, y + 4 + idx * 5.2);
+  });
+  y += boxHeight + 6;
+
+  const columns: TableColumn[] = [
+    {label: 'Assessment / Paper', weight: 2.5},
+    {label: 'Score', weight: 1.0, align: 'right'},
+    {label: '%', weight: 0.7, align: 'right'},
+    {label: 'ECZ Grade', weight: 1.3},
+    {label: 'Tutor Remarks', weight: 2.2},
+  ];
+  const totalWeight = columns.reduce((sum, c) => sum + c.weight, 0);
+  const colWidths = columns.map((c) => (c.weight / totalWeight) * usableWidth);
+
+  const drawHeaderRow = () => {
+    doc.setFillColor(...HEADER_BG);
+    doc.setDrawColor(...BORDER_LIGHT);
+    doc.rect(margin, y, usableWidth, 7.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(...BRAND_GREEN);
+    let x = margin;
+    columns.forEach((col, i) => {
+      const w = colWidths[i];
+      const textX = col.align === 'right' ? x + w - 2 : x + 2;
+      doc.text(col.label, textX, y + 5, {align: col.align || 'left'});
+      x += w;
+    });
+    y += 7.5;
+  };
+
+  drawHeaderRow();
+
+  if (studentGrades.length === 0) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...TEXT_MUTED);
+    doc.text('No graded assessments recorded yet for this learner.', margin + 2, y + 7);
+    y += 14;
+  } else {
+    studentGrades.forEach((g, rowIdx) => {
+      const pct = g.maxScore > 0 ? Math.round((g.score / g.maxScore) * 100) : 0;
+      const row = [
+        `${g.title}\n${g.courseTitle}`,
+        `${g.score}/${g.maxScore}`,
+        `${pct}%`,
+        g.gradeLabel,
+        g.feedback || 'Satisfactory progress.',
+      ];
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.8);
+      const wrappedCells = columns.map((_, i) =>
+        doc.splitTextToSize(String(row[i] ?? ''), Math.max(8, colWidths[i] - 4)) as string[],
+      );
+      const maxLines = Math.max(1, ...wrappedCells.map((c) => c.length));
+      const rowHeight = Math.max(7.2, maxLines * 3.8 + 3);
+
+      if (y + rowHeight > pageHeight - 36) {
+        doc.addPage();
+        y = drawBrandHeader(doc, `Report Card — ${student.fullName} (continued)`);
+        drawHeaderRow();
+      }
+
+      if (rowIdx % 2 === 1) {
+        doc.setFillColor(...ROW_ALT);
+        doc.rect(margin, y, usableWidth, rowHeight, 'F');
+      }
+      doc.setDrawColor(...BORDER_LIGHT);
+      doc.setLineWidth(0.2);
+      doc.line(margin, y + rowHeight, margin + usableWidth, y + rowHeight);
+
+      doc.setTextColor(...TEXT_DARK);
+      let x = margin;
+      columns.forEach((col, i) => {
+        const w = colWidths[i];
+        const textX = col.align === 'right' ? x + w - 2 : x + 2;
+        doc.text(wrappedCells[i], textX, y + 4.3, {align: col.align || 'left'});
+        x += w;
+      });
+      y += rowHeight;
+    });
+  }
+
+  // Signature block anchored cleanly near the bottom of the card page.
+  const sigY = Math.max(y + 16, pageHeight - 32);
+  doc.setDrawColor(...TEXT_DARK);
+  doc.setLineWidth(0.3);
+  doc.line(margin, sigY, margin + 72, sigY);
+  doc.line(pageWidth - margin - 72, sigY, pageWidth - margin, sigY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(...TEXT_DARK);
+  doc.text('Mr. Lovewell Moonze', margin, sigY + 4.5);
+  doc.text('Parent / Guardian Signature', pageWidth - margin - 72, sigY + 4.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(...TEXT_MUTED);
+  doc.text(`Director · ${CENTER_CONTACT.phoneDisplay} · Monze, Zambia`, margin, sigY + 8.5);
+  doc.text('Date: ______________________', pageWidth - margin - 72, sigY + 8.5);
+}
+
+export function downloadReportCardPdf(
+  student: Student,
+  assessments: Assessment[],
+  attendance: AttendanceRecord[],
+  rankInfo?: ReportCardRankInfo,
+): void {
+  const doc = new jsPDF({orientation: 'portrait', unit: 'mm', format: 'a4'});
+  const studentGrades = assessments.filter(
+    (a) => a.studentId === student.id || a.studentName === student.fullName,
+  );
+  renderReportCardPage(doc, student, studentGrades, attendance, rankInfo);
+  applyPageFooters(doc);
+  doc.save(`kingsbridge-report-${slugifyFilename(student.fullName)}-${todayStamp()}.pdf`);
+}
+
+export interface BulkReportCardItem {
+  student: Student;
+  grades: Assessment[];
+  position: number | null;
+  totalRanked: number;
+}
+
+export function downloadAllReportCardsPdf(
+  items: BulkReportCardItem[],
+  attendance: AttendanceRecord[],
+  opts?: {filterLabel?: string; titleSuffix?: string},
+): void {
+  if (items.length === 0) return;
+  const doc = new jsPDF({orientation: 'portrait', unit: 'mm', format: 'a4'});
+  items.forEach((item, index) => {
+    if (index > 0) doc.addPage();
+    renderReportCardPage(doc, item.student, item.grades, attendance, {
+      position: item.position,
+      totalRanked: item.totalRanked,
+      filterLabel: opts?.filterLabel,
+    });
+  });
+  applyPageFooters(doc);
+  const suffix = slugifyFilename(opts?.titleSuffix || 'all-learners');
+  doc.save(`kingsbridge-all-report-cards-${suffix}-${todayStamp()}.pdf`);
+}
+
+export function downloadClassRankingPdf(
+  items: Array<{
+    student: Student;
+    grades: Assessment[];
+    totalScore: number;
+    totalMax: number;
+    averagePct: number | null;
+    eczGrade: string;
+    position: number | null;
+    totalRanked: number;
+  }>,
+  opts?: {filterLabel?: string},
+): void {
+  const rankedItems = items.filter((i) => i.averagePct !== null);
+  const classAvg =
+    rankedItems.length > 0
+      ? Math.round(
+          (rankedItems.reduce((sum, i) => sum + (i.averagePct || 0), 0) / rankedItems.length) * 10,
+        ) / 10
       : null;
 
   exportTablePdf({
-    title: `Official Term Report Card — ${student.fullName}`,
-    subtitle: `Level: ${student.gradeLevel}  ·  Program: ${student.primaryCourse}`,
-    filename: `kingsbridge-report-${slugifyFilename(student.fullName)}-${todayStamp()}.pdf`,
+    title: 'Class Ranking & Merit List',
+    subtitle: opts?.filterLabel || 'Ranked by average percentage across recorded assessments.',
+    filename: `kingsbridge-class-ranking-${slugifyFilename(opts?.filterLabel || 'all')}-${todayStamp()}.pdf`,
     orientation: 'portrait',
     summaryLines: [
-      `Learner: ${student.fullName}  |  Parent / Guardian: ${student.parentName}`,
-      `Attendance Rate: ${student.attendanceRate}%${studentAtt.length > 0 ? ` (${presentCount}/${studentAtt.length} logged)` : ''}  |  Average Score: ${averagePct !== null ? `${averagePct}%` : 'Pending'}`,
-      `General Comment: ${student.notes || 'Consistent attendance and participation encouraged ahead of ECZ examinations.'}`,
+      `Learners shown: ${items.length}  |  Ranked: ${rankedItems.length}${classAvg !== null ? `  |  Class Average: ${classAvg}%` : ''}`,
     ],
     columns: [
-      {label: 'Assessment / Paper', weight: 2.5},
-      {label: 'Score', weight: 1.0, align: 'right'},
-      {label: 'ECZ Grade', weight: 1.3},
-      {label: 'Tutor Remarks', weight: 2.4},
+      {label: 'Pos.', weight: 0.7, align: 'right'},
+      {label: 'Learner Name', weight: 2.3},
+      {label: 'Grade / Level', weight: 1.2},
+      {label: 'Tests', weight: 0.6, align: 'right'},
+      {label: 'Avg %', weight: 0.9, align: 'right'},
+      {label: 'ECZ Grade', weight: 1.4},
     ],
-    rows: studentGrades.map((g) => [
-      `${g.title}\n${g.courseTitle}`,
-      `${g.score}/${g.maxScore}`,
-      g.gradeLabel,
-      g.feedback || 'Satisfactory progress.',
+    rows: items.map((item) => [
+      item.position !== null ? `${item.position}` : '—',
+      item.student.fullName,
+      item.student.gradeLevel,
+      `${item.grades.length}`,
+      item.averagePct !== null ? `${item.averagePct}%` : 'Pending',
+      item.eczGrade,
     ]),
   });
 }

@@ -98,8 +98,10 @@ import {
   downloadReceiptsPdf,
   downloadStudentsPdf,
   downloadTimetablePdf,
+  type ReportCardRankInfo,
 } from '../lib/pdfExport';
 import type {QuizSet} from '../lib/eczQuizzes';
+import {ClassReportCardsPanel} from './ClassReportCardsPanel';
 import {QuizzesView} from './QuizzesView';
 import {FeeReceiptModal, ReportCardModal} from './ReportCardModal';
 import {PWAInstallButton} from './PWAInstallButton';
@@ -253,6 +255,8 @@ export function PortalView({
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState('');
   const [reportStudent, setReportStudent] = useState<Student | null>(null);
+  const [reportRankInfo, setReportRankInfo] = useState<ReportCardRankInfo | undefined>(undefined);
+  const [reportGradesOverride, setReportGradesOverride] = useState<Assessment[] | undefined>(undefined);
   const [activeReceipt, setActiveReceipt] = useState<PaymentReceipt | null>(null);
 
   // Forms state
@@ -3768,20 +3772,26 @@ export function PortalView({
           {/* GRADES TAB */}
           {activeTab === 'grades' && (
             <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  {visibleStudents.slice(0, 4).map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setReportStudent(s)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-kb-border bg-kb-surface text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
-                    >
-                      <Printer className="w-3.5 h-3.5 text-kb-emerald-text" />
-                      {s.fullName} Report
-                    </button>
-                  ))}
-                </div>
+              <ClassReportCardsPanel
+                students={visibleStudents}
+                assessments={visibleAssessments}
+                attendance={attendance}
+                courses={courses}
+                isStaff={isStaff}
+                onOpenReport={(student, rankInfo, filteredGrades) => {
+                  setReportRankInfo(rankInfo);
+                  setReportGradesOverride(filteredGrades);
+                  setReportStudent(student);
+                }}
+                onSaved={async (msg) => {
+                  await onRefresh();
+                  notify(msg);
+                }}
+                onError={(msg) => notify(msg)}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <h3 className="text-sm font-semibold text-kb-ink">Individual Assessment Log</h3>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -5516,9 +5526,14 @@ export function PortalView({
       {reportStudent && (
         <ReportCardModal
           student={reportStudent}
-          assessments={assessments}
+          assessments={reportGradesOverride ?? assessments}
           attendance={attendance}
-          onClose={() => setReportStudent(null)}
+          rankInfo={reportRankInfo}
+          onClose={() => {
+            setReportStudent(null);
+            setReportRankInfo(undefined);
+            setReportGradesOverride(undefined);
+          }}
         />
       )}
 

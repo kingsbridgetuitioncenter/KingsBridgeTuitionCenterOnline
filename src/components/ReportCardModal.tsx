@@ -1,26 +1,29 @@
 import React from 'react';
 import {Download, Printer, X} from 'lucide-react';
 import {ASSETS, CENTER_CONTACT, formatCurrency} from '../lib/catalog';
-import {downloadFeeReceiptPdf, downloadReportCardPdf} from '../lib/pdfExport';
+import {downloadFeeReceiptPdf, downloadReportCardPdf, type ReportCardRankInfo} from '../lib/pdfExport';
+import {formatOrdinal} from '../lib/reportRanking';
 import type {Assessment, AttendanceRecord, PaymentReceipt, Student} from '../types';
 
 interface ReportCardModalProps {
   student: Student;
   assessments: Assessment[];
   attendance: AttendanceRecord[];
+  rankInfo?: ReportCardRankInfo;
   onClose: () => void;
 }
 
-export function ReportCardModal({student, assessments, attendance, onClose}: ReportCardModalProps) {
+export function ReportCardModal({student, assessments, attendance, rankInfo, onClose}: ReportCardModalProps) {
   const studentGrades = assessments.filter((a) => a.studentId === student.id || a.studentName === student.fullName);
   const studentAtt = attendance.filter((r) => r.studentId === student.id || r.studentName === student.fullName);
   const presentCount = studentAtt.filter((r) => r.status === 'Present' || r.status === 'Late').length;
   const averagePct =
     studentGrades.length > 0
       ? Math.round(
-          studentGrades.reduce((sum, g) => sum + (g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0), 0) /
-            studentGrades.length,
-        )
+          (studentGrades.reduce((sum, g) => sum + (g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0), 0) /
+            studentGrades.length) *
+            10,
+        ) / 10
       : null;
 
   return (
@@ -31,7 +34,7 @@ export function ReportCardModal({student, assessments, attendance, onClose}: Rep
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => downloadReportCardPdf(student, assessments, attendance)}
+              onClick={() => downloadReportCardPdf(student, assessments, attendance, rankInfo)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] cursor-pointer"
             >
               <Download className="w-4 h-4" />
@@ -90,7 +93,15 @@ export function ReportCardModal({student, assessments, attendance, onClose}: Rep
           <div className="space-y-1">
             <p><span className="text-kb-muted">Parent / Guardian:</span> <strong className="text-kb-ink">{student.parentName}</strong></p>
             <p><span className="text-kb-muted">Attendance Rate:</span> <strong className="font-mono text-kb-ink tabular-nums">{student.attendanceRate}%</strong> {studentAtt.length > 0 ? `(${presentCount}/${studentAtt.length} logged)` : ''}</p>
-            <p><span className="text-kb-muted">Average Score:</span> <strong className="font-mono text-kb-emerald-text tabular-nums">{averagePct !== null ? `${averagePct}%` : 'Pending'}</strong></p>
+            <p>
+              <span className="text-kb-muted">Average Score:</span>{' '}
+              <strong className="font-mono text-kb-emerald-text tabular-nums">{averagePct !== null ? `${averagePct}%` : 'Pending'}</strong>
+              {rankInfo?.position && rankInfo.totalRanked > 0 && (
+                <span className="ml-2 text-xs font-semibold text-kb-ink">
+                  · Position: <span className="font-mono tabular-nums">{formatOrdinal(rankInfo.position)}</span> of {rankInfo.totalRanked}
+                </span>
+              )}
+            </p>
           </div>
         </div>
 
