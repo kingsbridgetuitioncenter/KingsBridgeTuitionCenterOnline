@@ -1,7 +1,12 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Check, Download, Edit3, Eye, FileSpreadsheet, Trophy, X} from 'lucide-react';
+import {Check, Download, Edit3, Eye, FileSpreadsheet, MessageSquare, Trophy, X} from 'lucide-react';
 import {LEARNER_LEVELS, PUBLIC_COURSES_FALLBACK, getStudentPaidSubjects} from '../lib/catalog';
-import {batchSaveAssessments, type BatchAssessmentEntry} from '../lib/firestoreService';
+import {
+  batchSaveAssessments,
+  updateAssessment,
+  updateStudentNotes,
+  type BatchAssessmentEntry,
+} from '../lib/firestoreService';
 import {
   downloadAllReportCardsPdf,
   downloadClassRankingPdf,
@@ -9,9 +14,11 @@ import {
   type ReportCardRankInfo,
 } from '../lib/pdfExport';
 import {
+  TERM_OPTIONS,
   buildStudentRankings,
   computeEczGrade,
   formatOrdinal,
+  matchesTermFilter,
   type StudentRankingRow,
 } from '../lib/reportRanking';
 import type {Assessment, AttendanceRecord, ClassSession, Course, Student} from '../types';
@@ -44,18 +51,110 @@ export function ClassReportCardsPanel({
   onSaved,
   onError,
 }: ClassReportCardsPanelProps) {
+  const [termFilter, setTermFilter] = useState('');
   const [gradeFilter, setGradeFilter] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('');
   const [titleFilter, setTitleFilter] = useState('');
 
   // Batch class mark entry state (staff only).
   const [showBatchEntry, setShowBatchEntry] = useState(false);
+  const [entryTerm, setEntryTerm] = useState<string>(TERM_OPTIONS[0]);
   const [entryCourse, setEntryCourse] = useState('');
   const [customCourse, setCustomCourse] = useState('');
   const [entryTitle, setEntryTitle] = useState('');
   const [entryMaxScore, setEntryMaxScore] = useState('100');
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>({});
   const [saving, setSaving] = useState(false);
+
+  // Per-learner inline editor (General Comment + Edit Individual Results)
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [savingComment, setSavingComment] = useState(false);
+  const [editingAssessmentId, setEditingAssessmentId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editScore, setEditScore] = useState('');
+  const [editMaxScore, setEditMaxScore] = useState('100');
+  const [editFeedback, setEditFeedback] = useState('');
+  const [savingResult, setSavingResult] = useState(false);
+
+  const openStudentEditor = (student: Student) => {
+    if (editingStudentId === student.id) {
+      setEditingStudentId(null);
+      setEditingAssessmentId(null);
+      return;
+    }
+    setEditingStudentId(student.id);
+    setCommentDraft(student.notes || '');
+    setEditingAssessmentId(null);
+  };
+
+  const handleSaveComment = async (student: Student) => {
+    const clean = commentDraft.trim().slice(0, 500);
+    if (clean === (student.notes || '').trim()) {
+      onError('No changes made to the comment.');
+      return;
+    }
+    setSavingComment(true);
+    try {
+      await updateStudentNotes(student.id, clean);
+      await onSaved(`Updated report card comment for ${student.fullName}.`);
+    } catch (err) {
+      console.error('Failed to save student comment:', err);
+      onError('Could not save comment. Check your connection and try again.');
+    } finally {
+      setSavingComment(false);
+    }
+  };
+
+  const startEditResult = (a: Assessment) => {
+    setEditingAssessmentId(a.id);
+    setEditTitle(a.title);
+    setEditScore(String(a.score));
+    setEditMaxScore(String(a.maxScore));
+    setEditFeedback(a.feedback || '');
+  };
+
+  const handleSaveResult = async (a: Assessment) => {
+    const cleanTitle = editTitle.trim();
+    const maxScore = Math.max(1, Math.min(1000, Number(editMaxScore) || 100));
+    const numeric = Number(editScore);
+    if (cleanTitle.length < 2) {
+      onError('Enter an assessment title (at least 2 characters).');
+      return;
+    }
+    if (!Number.isFinite(numeric) || numeric < 0 || numeric > maxScore) {
+      onError(`Enter a valid mark between 0 and ${maxScore}.`);
+      return;
+    }
+    const cleanFeedback = editFeedback.trim().slice(0, 600);
+    if (
+      cleanTitle === a.title &&
+      numeric === a.score &&
+      maxScore === a.maxScore &&
+      cleanFeedback === (a.feedback || '')
+    ) {
+      setEditingAssessmentId(null);
+      return;
+    }
+    const pct = maxScore > 0 ? (numeric / maxScore) * 100 : 0;
+    setSavingResult(true);
+    try {
+      await updateAssessment(a.id, {
+        title: cleanTitle,
+        score: numeric,
+        maxScore,
+        gradeLabel: computeEczGrade(pct),
+        feedback: cleanFeedback,
+      });
+      setEditingAssessmentId(null);
+      await onSaved(`Updated result for ${a.studentName} (${cleanTitle}).`);
+    } catch (err) {
+      console.error('Failed to update assessment:', err);
+      onError('Could not update result. Check your connection and try again.');
+    } finally {
+      setSavingResult(false);
+    }
+  };
 
   const gradeOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -108,11 +207,12 @@ export function ClassReportCardsPanel({
   const titleOptions = useMemo(() => {
     const set = new Set<string>();
     assessments.forEach((a) => {
+      if (termFilter && !matchesTermFilter(a.title, termFilter)) return;
       if (subjectFilter && a.courseTitle.toLowerCase() !== subjectFilter.toLowerCase()) return;
       if (a.title) set.add(a.title);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [assessments, subjectFilter]);
+  }, [assessments, termFilter, subjectFilter]);
 
   useEffect(() => {
     if (!entryCourse && subjectOptions.length > 0) {
@@ -123,11 +223,12 @@ export function ClassReportCardsPanel({
   const rankings = useMemo(
     () =>
       buildStudentRankings(students, assessments, {
+        termFilter,
         gradeFilter,
         subjectFilter,
         titleFilter,
       }),
-    [students, assessments, gradeFilter, subjectFilter, titleFilter],
+    [students, assessments, termFilter, gradeFilter, subjectFilter, titleFilter],
   );
 
   const filterLabel = useMemo(() => {
@@ -138,6 +239,13 @@ export function ClassReportCardsPanel({
     return parts.join(' · ');
   }, [gradeFilter, subjectFilter, titleFilter]);
 
+  const resolvedEntryTitle = useMemo(() => {
+    const raw = entryTitle.trim();
+    if (!raw) return '';
+    if (!entryTerm || matchesTermFilter(raw, entryTerm)) return raw;
+    return `${entryTerm} - ${raw}`;
+  }, [entryTerm, entryTitle]);
+
   const entryStudents = useMemo(() => {
     return gradeFilter ? students.filter((s) => s.gradeLevel === gradeFilter) : students;
   }, [students, gradeFilter]);
@@ -146,7 +254,7 @@ export function ClassReportCardsPanel({
   const existingByStudentId = useMemo(() => {
     const map = new Map<string, Assessment>();
     const cleanCourse = resolvedEntryCourse.toLowerCase();
-    const cleanTitle = entryTitle.trim().toLowerCase();
+    const cleanTitle = resolvedEntryTitle.toLowerCase();
     if (!cleanCourse || !cleanTitle) return map;
     for (const a of assessments) {
       if (a.courseTitle.toLowerCase() === cleanCourse && a.title.toLowerCase() === cleanTitle) {
@@ -154,9 +262,10 @@ export function ClassReportCardsPanel({
       }
     }
     return map;
-  }, [assessments, resolvedEntryCourse, entryTitle]);
+  }, [assessments, resolvedEntryCourse, resolvedEntryTitle]);
 
   const openBatchEntry = () => {
+    setEntryTerm(termFilter || TERM_OPTIONS[0]);
     setEntryCourse(subjectFilter || subjectOptions[0] || '');
     setEntryTitle(titleFilter || '');
     const initial: Record<string, DraftRow> = {};
@@ -187,14 +296,15 @@ export function ClassReportCardsPanel({
   const handleSaveBatch = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanCourse = resolvedEntryCourse;
-    const cleanTitle = entryTitle.trim();
+    const rawTitle = entryTitle.trim();
+    const cleanTitle = resolvedEntryTitle;
     const maxScore = Math.max(1, Math.min(1000, Number(entryMaxScore) || 100));
 
     if (!cleanCourse) {
       onError('Please choose or type a subject / course first.');
       return;
     }
-    if (cleanTitle.length < 2) {
+    if (rawTitle.length < 2) {
       onError('Please enter an assessment or exam title (at least 2 characters).');
       return;
     }
@@ -244,6 +354,7 @@ export function ClassReportCardsPanel({
     try {
       const saved = await batchSaveAssessments(entries);
       setShowBatchEntry(false);
+      if (entryTerm) setTermFilter(entryTerm);
       setSubjectFilter(cleanCourse);
       setTitleFilter(cleanTitle);
       await onSaved(`Saved ${saved} student ${saved === 1 ? 'mark' : 'marks'} for ${cleanTitle}.`);
@@ -257,6 +368,7 @@ export function ClassReportCardsPanel({
 
   const handleDownloadAll = () => {
     if (rankings.length === 0) return;
+    const suffixParts = [termFilter, filterLabel].filter(Boolean).join(' ');
     downloadAllReportCardsPdf(
       rankings.map((r) => ({
         student: r.student,
@@ -266,8 +378,9 @@ export function ClassReportCardsPanel({
       })),
       attendance,
       {
+        termLabel: termFilter || undefined,
         filterLabel: filterLabel || 'All Recorded Assessments',
-        titleSuffix: filterLabel || 'class',
+        titleSuffix: suffixParts || 'class',
       },
     );
   };
@@ -276,14 +389,16 @@ export function ClassReportCardsPanel({
     downloadReportCardPdf(row.student, row.grades, attendance, {
       position: isStaff ? row.position : null,
       totalRanked: isStaff ? row.totalRanked : 0,
+      termLabel: termFilter || undefined,
       filterLabel: filterLabel || undefined,
     });
   };
 
   const handleDownloadRankingList = () => {
     if (rankings.length === 0) return;
+    const label = [termFilter, filterLabel].filter(Boolean).join(' · ');
     downloadClassRankingPdf(rankings, {
-      filterLabel: filterLabel || 'All Grades & Recorded Assessments',
+      filterLabel: label || 'All Grades & Recorded Assessments',
     });
   };
 
@@ -345,7 +460,21 @@ export function ClassReportCardsPanel({
       </div>
 
       {/* Filters */}
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div className={isStaff ? 'grid sm:grid-cols-2 lg:grid-cols-4 gap-3' : 'grid sm:grid-cols-3 gap-3'}>
+        <select
+          value={termFilter}
+          onChange={(e) => {
+            setTermFilter(e.target.value);
+            setTitleFilter('');
+          }}
+          aria-label="Filter by term"
+          className="px-3 py-2 text-xs border border-kb-border rounded-md bg-kb-canvas text-kb-ink"
+        >
+          <option value="">All Terms</option>
+          {TERM_OPTIONS.map((t) => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
         {isStaff && (
           <select
             value={gradeFilter}
@@ -376,7 +505,7 @@ export function ClassReportCardsPanel({
         <select
           value={titleFilter}
           onChange={(e) => setTitleFilter(e.target.value)}
-          aria-label="Filter by assessment or term"
+          aria-label="Filter by assessment or exam"
           className="px-3 py-2 text-xs border border-kb-border rounded-md bg-kb-canvas text-kb-ink"
         >
           <option value="">All Assessments / Exams</option>
@@ -401,7 +530,17 @@ export function ClassReportCardsPanel({
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-3">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <select
+              value={entryTerm}
+              onChange={(e) => setEntryTerm(e.target.value)}
+              aria-label="Select term"
+              className="w-full px-3 py-2 text-xs border border-kb-border rounded-md bg-kb-surface text-kb-ink"
+            >
+              {TERM_OPTIONS.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
             <div className="space-y-2">
               <select
                 required
@@ -429,7 +568,7 @@ export function ClassReportCardsPanel({
               required
               value={entryTitle}
               onChange={(e) => setEntryTitle(e.target.value)}
-              placeholder="Exam / Term title (e.g. Term 1 Test 1)"
+              placeholder="Exam title (e.g. Test 1, Mid-Term)"
               className="px-3 py-2 text-xs border border-kb-border rounded-md bg-kb-surface text-kb-ink"
             />
             <input
@@ -570,62 +709,237 @@ export function ClassReportCardsPanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-kb-border">
-              {rankings.map((row) => (
-                <tr key={row.student.id} className="hover:bg-kb-canvas/60">
-                  {isStaff && (
-                    <td className="px-4 py-3 font-mono font-semibold tabular-nums">
-                      {row.position !== null ? (
-                        <span className={row.position <= 3 ? 'text-kb-brass-text' : 'text-kb-ink'}>
-                          {formatOrdinal(row.position)}
-                        </span>
-                      ) : (
-                        <span className="text-kb-muted">—</span>
+              {rankings.map((row) => {
+                const isEditing = isStaff && editingStudentId === row.student.id;
+                const colCount = isStaff ? 7 : 6;
+                return (
+                  <React.Fragment key={row.student.id}>
+                    <tr className="hover:bg-kb-canvas/60">
+                      {isStaff && (
+                        <td className="px-4 py-3 font-mono font-semibold tabular-nums">
+                          {row.position !== null ? (
+                            <span className={row.position <= 3 ? 'text-kb-brass-text' : 'text-kb-ink'}>
+                              {formatOrdinal(row.position)}
+                            </span>
+                          ) : (
+                            <span className="text-kb-muted">—</span>
+                          )}
+                        </td>
                       )}
-                    </td>
-                  )}
-                  <td className="px-4 py-3 font-medium text-kb-ink">{row.student.fullName}</td>
-                  <td className="px-4 py-3 text-xs text-kb-muted">{row.student.gradeLevel}</td>
-                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-kb-muted">
-                    {row.grades.length}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-kb-emerald-text">
-                    {row.averagePct !== null ? `${row.averagePct}%` : 'Pending'}
-                  </td>
-                  <td className="px-4 py-3 text-xs font-medium text-kb-ink whitespace-nowrap">
-                    {row.eczGrade}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenReport(
-                            row.student,
-                            {
-                              position: isStaff ? row.position : null,
-                              totalRanked: isStaff ? row.totalRanked : 0,
-                              filterLabel: filterLabel || undefined,
-                            },
-                            row.grades,
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-kb-border bg-kb-surface text-kb-ink rounded hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
-                      >
-                        <Eye className="w-3.5 h-3.5 text-kb-emerald-text" />
-                        View
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSingle(row)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] cursor-pointer whitespace-nowrap"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        PDF
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                      <td className="px-4 py-3 font-medium text-kb-ink">
+                        <div>{row.student.fullName}</div>
+                        {row.student.notes && (
+                          <p className="text-[11px] font-normal text-kb-muted truncate max-w-[220px]" title={row.student.notes}>
+                            {row.student.notes}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-kb-muted">{row.student.gradeLevel}</td>
+                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-kb-muted">
+                        {row.grades.length}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-kb-emerald-text">
+                        {row.averagePct !== null ? `${row.averagePct}%` : 'Pending'}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-medium text-kb-ink whitespace-nowrap">
+                        {row.eczGrade}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {isStaff && (
+                            <button
+                              type="button"
+                              onClick={() => openStudentEditor(row.student)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border rounded cursor-pointer whitespace-nowrap ${
+                                isEditing
+                                  ? 'border-kb-emerald-border bg-kb-emerald-soft text-kb-emerald-text'
+                                  : 'border-kb-border bg-kb-surface text-kb-ink hover:bg-kb-subtle'
+                              }`}
+                            >
+                              {isEditing ? <X className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5 text-kb-brass-text" />}
+                              {isEditing ? 'Close' : 'Edit'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenReport(
+                                row.student,
+                                {
+                                  position: isStaff ? row.position : null,
+                                  totalRanked: isStaff ? row.totalRanked : 0,
+                                  termLabel: termFilter || undefined,
+                                  filterLabel: filterLabel || undefined,
+                                },
+                                row.grades,
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-kb-border bg-kb-surface text-kb-ink rounded hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-kb-emerald-text" />
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadSingle(row)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] cursor-pointer whitespace-nowrap"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            PDF
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {isEditing && (
+                      <tr className="bg-kb-canvas">
+                        <td colSpan={colCount} className="px-4 py-4 space-y-4">
+                          {/* General Report Card Comment */}
+                          <div className="space-y-2">
+                            <label className="text-xs font-semibold text-kb-ink flex items-center gap-1.5">
+                              <MessageSquare className="w-3.5 h-3.5 text-kb-emerald-text" />
+                              General Comment for {row.student.fullName} (shown on report card &amp; PDF)
+                            </label>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <textarea
+                                rows={2}
+                                maxLength={500}
+                                value={commentDraft}
+                                onChange={(e) => setCommentDraft(e.target.value)}
+                                placeholder="e.g. Good improvement in algebra and trigonometry. Keep revising past papers ahead of exams."
+                                className="flex-1 px-3 py-2 text-xs border border-kb-border rounded-md bg-kb-surface text-kb-ink focus:outline-none focus:border-kb-emerald-border"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingComment}
+                                onClick={() => handleSaveComment(row.student)}
+                                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer shrink-0 self-start"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                {savingComment ? 'Saving...' : 'Save Comment'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Edit Individual Results */}
+                          <div className="space-y-2 border-t border-kb-border pt-3">
+                            <p className="text-xs font-semibold text-kb-ink">
+                              Recorded Results ({row.grades.length})
+                            </p>
+                            {row.grades.length === 0 ? (
+                              <p className="text-xs text-kb-muted">
+                                No marks recorded for the selected filters yet. Use &ldquo;Enter Class Marks&rdquo; above to add marks.
+                              </p>
+                            ) : (
+                              <div className="border border-kb-border rounded-md divide-y divide-kb-border bg-kb-surface">
+                                {row.grades.map((g) => {
+                                  const rowActive = editingAssessmentId === g.id;
+                                  const editMaxNum = Math.max(1, Number(editMaxScore) || 100);
+                                  const editPct =
+                                    editScore.trim() !== '' && Number.isFinite(Number(editScore))
+                                      ? Math.round((Number(editScore) / editMaxNum) * 100)
+                                      : null;
+                                  return (
+                                    <div key={g.id} className="p-3 space-y-2">
+                                      {rowActive ? (
+                                        <div className="space-y-2">
+                                          <div className="grid sm:grid-cols-4 gap-2">
+                                            <input
+                                              type="text"
+                                              value={editTitle}
+                                              onChange={(e) => setEditTitle(e.target.value)}
+                                              placeholder="Assessment title"
+                                              className="sm:col-span-2 px-2.5 py-1.5 text-xs border border-kb-border rounded bg-kb-canvas text-kb-ink"
+                                            />
+                                            <input
+                                              type="number"
+                                              min={0}
+                                              max={editMaxNum}
+                                              step="any"
+                                              value={editScore}
+                                              onChange={(e) => setEditScore(e.target.value)}
+                                              placeholder="Score"
+                                              className="px-2.5 py-1.5 text-xs font-mono tabular-nums border border-kb-border rounded bg-kb-canvas text-kb-ink"
+                                            />
+                                            <input
+                                              type="number"
+                                              min={1}
+                                              max={1000}
+                                              value={editMaxScore}
+                                              onChange={(e) => setEditMaxScore(e.target.value)}
+                                              placeholder="Max"
+                                              className="px-2.5 py-1.5 text-xs font-mono tabular-nums border border-kb-border rounded bg-kb-canvas text-kb-ink"
+                                            />
+                                          </div>
+                                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                                            <input
+                                              type="text"
+                                              value={editFeedback}
+                                              onChange={(e) => setEditFeedback(e.target.value)}
+                                              placeholder="Subject remark / feedback"
+                                              className="flex-1 px-2.5 py-1.5 text-xs border border-kb-border rounded bg-kb-canvas text-kb-ink"
+                                            />
+                                            <span className="text-[11px] font-medium text-kb-emerald-text whitespace-nowrap">
+                                              {editPct !== null && editPct >= 0 && editPct <= 100
+                                                ? `${editPct}% · ${computeEczGrade(editPct)}`
+                                                : '—'}
+                                            </span>
+                                            <div className="inline-flex items-center gap-1.5 shrink-0">
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingAssessmentId(null)}
+                                                className="px-2.5 py-1.5 text-xs text-kb-muted hover:text-kb-ink cursor-pointer"
+                                              >
+                                                Cancel
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={savingResult}
+                                                onClick={() => handleSaveResult(g)}
+                                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
+                                              >
+                                                <Check className="w-3 h-3" />
+                                                {savingResult ? 'Saving...' : 'Save'}
+                                              </button>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                          <div className="min-w-0">
+                                            <span className="font-semibold text-kb-ink">{g.title}</span>
+                                            <span className="text-kb-muted"> · {g.courseTitle}</span>
+                                            {g.feedback && (
+                                              <p className="text-[11px] text-kb-muted truncate">{g.feedback}</p>
+                                            )}
+                                          </div>
+                                          <div className="flex items-center gap-3 shrink-0">
+                                            <span className="font-mono font-semibold text-kb-emerald-text tabular-nums">
+                                              {g.score}/{g.maxScore}
+                                            </span>
+                                            <span className="text-kb-ink">{g.gradeLabel}</span>
+                                            <button
+                                              type="button"
+                                              onClick={() => startEditResult(g)}
+                                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-kb-border rounded bg-kb-canvas text-kb-ink hover:bg-kb-subtle cursor-pointer"
+                                            >
+                                              <Edit3 className="w-3 h-3 text-kb-brass-text" />
+                                              Edit Result
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         )}

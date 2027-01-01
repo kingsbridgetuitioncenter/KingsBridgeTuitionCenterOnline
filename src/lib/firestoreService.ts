@@ -657,6 +657,17 @@ export async function updateStudentProfile(
   }
 }
 
+export async function updateStudentNotes(studentId: string, notes: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'students', studentId), {
+      notes: notes.trim().slice(0, 500),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `students/${studentId}`);
+  }
+}
+
 export async function deleteStudentRecord(
   studentId: string,
   linkedUserUid?: string,

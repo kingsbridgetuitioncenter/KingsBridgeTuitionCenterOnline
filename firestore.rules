@@ -580,12 +580,15 @@ service cloud.firestore {
         && incoming().createdByUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(studentId)
+      allow update: if isValidId(studentId)
         && isValidStudent(incoming())
         && incoming().createdByUid == existing().createdByUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'gradeLevel', 'parentUid', 'parentName', 'parentEmail', 'primaryCourse', 'attendanceRate', 'feeStatus', 'monthlyFeeDue', 'status', 'paymentDate', 'expiryDate', 'paidSubjectsCsv', 'notes', 'updatedAt']);
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'gradeLevel', 'parentUid', 'parentName', 'parentEmail', 'primaryCourse', 'attendanceRate', 'feeStatus', 'monthlyFeeDue', 'status', 'paymentDate', 'expiryDate', 'paidSubjectsCsv', 'notes', 'updatedAt'])) ||
+          (isTutor() && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']))
+        );
       allow delete: if isAdmin() && isValidId(studentId);
     }
 

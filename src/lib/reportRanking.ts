@@ -18,6 +18,15 @@ export interface RankBadgeInfo {
   eczGrade: string;
 }
 
+export const TERM_OPTIONS = ['Term 1', 'Term 2', 'Term 3'] as const;
+
+export function matchesTermFilter(title: string, termFilter: string): boolean {
+  const cleanTerm = termFilter.trim();
+  if (!cleanTerm) return true;
+  const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+  return new RegExp(`\\b${escaped}\\b`, 'i').test(title);
+}
+
 /**
  * Zambian ECZ 9-point grade labels kept within 16 characters to match
  * both firestoreService clamping and firestore.rules constraints.
@@ -55,11 +64,13 @@ export function buildStudentRankings(
   students: Student[],
   assessments: Assessment[],
   opts?: {
+    termFilter?: string;
     gradeFilter?: string;
     subjectFilter?: string;
     titleFilter?: string;
   },
 ): StudentRankingRow[] {
+  const termFilter = (opts?.termFilter || '').trim();
   const gradeFilter = (opts?.gradeFilter || '').trim();
   const subjectFilter = (opts?.subjectFilter || '').trim().toLowerCase();
   const titleFilter = (opts?.titleFilter || '').trim().toLowerCase();
@@ -69,6 +80,7 @@ export function buildStudentRankings(
     : students;
 
   const filteredAssessments = assessments.filter((a) => {
+    if (termFilter && !matchesTermFilter(a.title, termFilter)) return false;
     if (subjectFilter && a.courseTitle.toLowerCase() !== subjectFilter) return false;
     if (titleFilter && a.title.toLowerCase() !== titleFilter) return false;
     return true;

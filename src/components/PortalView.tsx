@@ -5530,6 +5530,12 @@ export function PortalView({
           assessments={reportGradesOverride ?? assessments}
           attendance={attendance}
           rankInfo={reportRankInfo}
+          isStaff={isStaff}
+          onSaved={async (msg) => {
+            await onRefresh();
+            notify(msg);
+          }}
+          onError={(msg) => notify(msg)}
           onClose={() => {
             setReportStudent(null);
             setReportRankInfo(undefined);

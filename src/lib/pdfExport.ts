@@ -425,6 +425,7 @@ function formatRankLabel(position: number | null | undefined, totalRanked: numbe
 export interface ReportCardRankInfo {
   position: number | null;
   totalRanked: number;
+  termLabel?: string;
   filterLabel?: string;
 }
 
@@ -456,7 +457,9 @@ function renderReportCardPage(
         ) / 10
       : null;
 
+  const termLabel = (rankInfo?.termLabel || '').trim();
   const subtitle = [
+    termLabel,
     `Level: ${student.gradeLevel}`,
     `Program: ${student.primaryCourse}`,
     rankInfo?.filterLabel || '',
@@ -464,10 +467,14 @@ function renderReportCardPage(
     .filter(Boolean)
     .join('  ·  ');
 
-  let y = drawBrandHeader(doc, `Official Term Report Card — ${student.fullName}`, subtitle);
+  let y = drawBrandHeader(
+    doc,
+    `Official ${termLabel || 'Term'} Report Card — ${student.fullName}`,
+    subtitle,
+  );
 
   const summaryLines = [
-    `Learner: ${student.fullName}  |  Parent / Guardian: ${student.parentName}`,
+    `Learner: ${student.fullName}  |  Level: ${student.gradeLevel}${termLabel ? `  |  Term: ${termLabel}` : ''}`,
     `Average Score: ${averagePct !== null ? `${averagePct}%` : 'Pending'}  |  Class Position: ${formatRankLabel(rankInfo?.position, rankInfo?.totalRanked)}  |  Attendance: ${student.attendanceRate}%${studentAtt.length > 0 ? ` (${presentCount}/${studentAtt.length})` : ''}`,
     `General Comment: ${student.notes || 'Consistent attendance and participation encouraged ahead of ECZ examinations.'}`,
   ];
@@ -574,7 +581,7 @@ function renderReportCardPage(
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_DARK);
   doc.text('Mr. Lovewell Moonze', margin, sigY + 4.5);
-  doc.text('Parent / Guardian Signature', pageWidth - margin - 72, sigY + 4.5);
+  doc.text('Class Tutor / Examiner', pageWidth - margin - 72, sigY + 4.5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(...TEXT_MUTED);
@@ -607,7 +614,7 @@ export interface BulkReportCardItem {
 export function downloadAllReportCardsPdf(
   items: BulkReportCardItem[],
   attendance: AttendanceRecord[],
-  opts?: {filterLabel?: string; titleSuffix?: string},
+  opts?: {termLabel?: string; filterLabel?: string; titleSuffix?: string},
 ): void {
   if (items.length === 0) return;
   const doc = new jsPDF({orientation: 'portrait', unit: 'mm', format: 'a4'});
@@ -616,6 +623,7 @@ export function downloadAllReportCardsPdf(
     renderReportCardPage(doc, item.student, item.grades, attendance, {
       position: item.position,
       totalRanked: item.totalRanked,
+      termLabel: opts?.termLabel,
       filterLabel: opts?.filterLabel,
     });
   });
