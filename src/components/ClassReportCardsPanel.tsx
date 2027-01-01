@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {Check, Download, Edit3, Eye, FileSpreadsheet, Trophy, X} from 'lucide-react';
-import {PUBLIC_COURSES_FALLBACK, getStudentPaidSubjects} from '../lib/catalog';
+import {LEARNER_LEVELS, PUBLIC_COURSES_FALLBACK, getStudentPaidSubjects} from '../lib/catalog';
 import {batchSaveAssessments, type BatchAssessmentEntry} from '../lib/firestoreService';
 import {
   downloadAllReportCardsPdf,
@@ -58,11 +58,25 @@ export function ClassReportCardsPanel({
   const [saving, setSaving] = useState(false);
 
   const gradeOptions = useMemo(() => {
-    const set = new Set<string>();
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    const add = (val?: string) => {
+      const clean = val?.trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      ordered.push(clean);
+    };
+    LEARNER_LEVELS.forEach((lvl) => add(lvl));
+    const extras: string[] = [];
     students.forEach((s) => {
-      if (s.gradeLevel) set.add(s.gradeLevel);
+      const clean = s.gradeLevel?.trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        extras.push(clean);
+      }
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    extras.sort((a, b) => a.localeCompare(b));
+    return [...ordered, ...extras];
   }, [students]);
 
   const subjectOptions = useMemo(() => {
