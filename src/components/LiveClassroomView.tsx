@@ -1614,10 +1614,7 @@ export function LiveClassroomView({
                   </div>
                 </div>
               ) : (
-                <div className="bg-kb-surface border-b border-kb-border px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-kb-muted">
-                    View Only — Only your tutor can write on the whiteboard. Use Chat, Comments, or Raise Hand to participate.
-                  </span>
+                <div className="bg-kb-surface border-b border-kb-border px-4 py-2 flex flex-wrap items-center justify-end gap-2">
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
