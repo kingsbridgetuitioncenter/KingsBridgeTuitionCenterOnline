@@ -12,8 +12,6 @@ import {
   createEczQuiz,
   deleteEczQuiz,
   ensureUserProfile,
-  fetchAllSchools,
-  fetchMySchools,
   fetchPortalData,
   fetchPublicCourses,
   fetchPublicTutors,
@@ -24,20 +22,11 @@ import {
 import type {QuizSet} from './lib/eczQuizzes';
 import {PREVIEW_RESOURCES, PREVIEW_SESSION, PUBLIC_COURSES_FALLBACK, canLearnerAttendSession} from './lib/catalog';
 import {consumeBackPop} from './lib/backStack';
-import {
-  applySchoolModeDocumentMeta,
-  clearStoredSchoolMode,
-  readStoredSchoolMode,
-  saveStoredSchoolMode,
-} from './lib/schoolMode';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {PublicView} from './components/PublicView';
 import {PortalView} from './components/PortalView';
 import {LiveClassroomView} from './components/LiveClassroomView';
 import {QuizzesView} from './components/QuizzesView';
-import {SchoolReportsView} from './components/SchoolReportsView';
-import {SchoolSignInView} from './components/SchoolSignInView';
-import {AddSchoolModal} from './components/AddSchoolModal';
 import {OfflineBanner} from './components/PWAInstallButton';
 import {SignInModal} from './components/SignInModal';
 import type {
@@ -53,13 +42,12 @@ import type {
   PublicTutor,
   QuizAttempt,
   ResourceItem,
-  SchoolRecord,
   Student,
   TutorInvite,
   UserProfile,
 } from './types';
 
-type AppView = 'public' | 'portal' | 'classroom' | 'quizzes' | 'school';
+type AppView = 'public' | 'portal' | 'classroom' | 'quizzes';
 
 interface KbHistoryState {
   kbView: AppView;
@@ -87,7 +75,6 @@ interface CachedPortalData {
   tutorInvites: TutorInvite[];
   adminInvites: AdminInvite[];
   publicTutors: PublicTutor[];
-  schools?: SchoolRecord[];
   myAssignedSubjects: string[];
   myPermissions: string[];
 }
@@ -148,25 +135,6 @@ function clearUidCaches(uid: string | null): void {
   }
 }
 
-function isSchoolOnlyUrl(): boolean {
-  try {
-    const reqView = new URLSearchParams(window.location.search).get('view');
-    return reqView === 'school' || reqView === 'reports';
-  } catch {
-    return false;
-  }
-}
-
-function readSchoolNameHint(): string {
-  try {
-    const fromUrl = (new URLSearchParams(window.location.search).get('name') || '').trim().slice(0, 120);
-    if (fromUrl) return fromUrl;
-    return readStoredSchoolMode()?.schoolName || '';
-  } catch {
-    return '';
-  }
-}
-
 function readInitialView(): AppView {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -174,11 +142,9 @@ function readInitialView(): AppView {
     const rawRoom = (params.get('room') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
     if (reqView === 'live' && rawRoom) return 'classroom';
     if (reqView === 'quizzes') return 'quizzes';
-    if (reqView === 'school' || reqView === 'reports') return 'school';
     if (reqView === 'portal') return 'portal';
     const saved = window.sessionStorage.getItem(LAST_VIEW_KEY);
-    if (saved === 'portal' || saved === 'quizzes' || saved === 'school') return saved;
-    if (readStoredSchoolMode()?.active) return 'school';
+    if (saved === 'portal' || saved === 'quizzes') return saved;
   } catch {
     // Ignore storage/URL parsing errors.
   }
@@ -241,23 +207,15 @@ export default function App() {
   const [tutorInvites, setTutorInvites] = useState<TutorInvite[]>([]);
   const [adminInvites, setAdminInvites] = useState<AdminInvite[]>([]);
   const [publicTutors, setPublicTutors] = useState<PublicTutor[]>([]);
-  const [schools, setSchools] = useState<SchoolRecord[]>([]);
-  const [activeSchool, setActiveSchool] = useState<SchoolRecord | null>(null);
-  const [showAddSchoolModal, setShowAddSchoolModal] = useState(false);
   const [myAssignedSubjects, setMyAssignedSubjects] = useState<string[]>([]);
   const [myPermissions, setMyPermissions] = useState<string[]>([]);
   const [activeSession, setActiveSession] = useState<ClassSession>(PREVIEW_SESSION);
   const [classroomStageMode, setClassroomStageMode] = useState<'whiteboard' | 'video'>('whiteboard');
   const [portalTab, setPortalTab] = useState<PortalTab>(() => readInitialPortalTab());
   const pendingLiveLinkRef = useRef<{roomId: string; subject: string; title: string} | null>(null);
-  const schoolLinkModeRef = useRef<boolean>(isSchoolOnlyUrl() || Boolean(readStoredSchoolMode()?.active));
-  const schoolNameHint = readSchoolNameHint();
   const historyDepthRef = useRef(0);
   const profileRef = useRef<UserProfile | null>(null);
   profileRef.current = profile;
-  const activeSchoolRef = useRef<SchoolRecord | null>(null);
-  activeSchoolRef.current = activeSchool;
-  const isAdminRef = useRef(false);
   const lastAuthUidRef = useRef<string | null>(null);
   const forceFreshProfileRef = useRef(false);
   const publicTutorsLenRef = useRef(0);
@@ -295,16 +253,6 @@ export default function App() {
 
   const handleBackNavigation = useCallback(
     (fallbackView?: AppView) => {
-      if (schoolLinkModeRef.current && !isAdminRef.current) {
-        writeSessionView('school');
-        setView('school');
-        window.history.replaceState(
-          {kbView: 'school'} satisfies KbHistoryState,
-          '',
-          `${window.location.pathname}?view=school`,
-        );
-        return;
-      }
       if (historyDepthRef.current > 0) {
         window.history.back();
         return;
@@ -344,30 +292,7 @@ export default function App() {
       historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
       pendingLiveLinkRef.current = null;
 
-      // Keep standalone school visitors and school accounts inside the school view on Back.
-      if (schoolLinkModeRef.current && !isAdminRef.current) {
-        writeSessionView('school');
-        setView('school');
-        try {
-          const url = new URL(window.location.href);
-          url.searchParams.set('view', 'school');
-          window.history.pushState(
-            {kbView: 'school', kbSchoolGuard: true},
-            '',
-            url.pathname + url.search,
-          );
-        } catch {
-          // Ignore history API errors.
-        }
-        return;
-      }
-
       const targetView: AppView = state.kbView || 'public';
-      if (targetView === 'school' && !profileRef.current) {
-        writeSessionView('school');
-        setView('school');
-        return;
-      }
       if (targetView === 'portal' && !profileRef.current) {
         writeSessionView('public');
         setView('public');
@@ -385,11 +310,6 @@ export default function App() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
-
-  useEffect(() => {
-    const currentSchoolName = activeSchool?.name || schoolNameHint;
-    applySchoolModeDocumentMeta(view === 'school', currentSchoolName);
-  }, [view, activeSchool?.name, schoolNameHint]);
 
   useEffect(() => {
     void testConnection();
@@ -436,40 +356,8 @@ export default function App() {
       (profile.role === 'admin' ||
         (auth.currentUser?.emailVerified && isDirectorOwnerEmail(profile.email))),
   );
-  isAdminRef.current = isAdmin;
 
   const isStaff = Boolean(isAdmin || profile?.role === 'tutor');
-
-  useEffect(() => {
-    if (view !== 'school' || isAdmin) return;
-    if (!isSchoolOnlyUrl() && !readStoredSchoolMode()?.active) return;
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('view') !== 'school' && url.searchParams.get('view') !== 'reports') {
-        url.searchParams.set('view', 'school');
-        const name = activeSchoolRef.current?.name || schoolNameHint;
-        if (name) url.searchParams.set('name', name);
-        window.history.replaceState(
-          {kbView: 'school'} satisfies KbHistoryState,
-          '',
-          url.pathname + url.search,
-        );
-      }
-      const curState = (window.history.state || {}) as Record<string, unknown>;
-      if (curState.kbView !== 'school' || curState.kbOverlayId) return;
-      // Add one sentinel school entry so a Back press stays on the school portal
-      // instead of revealing an earlier KingsBridge history entry.
-      if (!curState.kbSchoolGuard) {
-        window.history.pushState(
-          {kbView: 'school', kbSchoolGuard: true},
-          '',
-          url.pathname + url.search,
-        );
-      }
-    } catch {
-      // Ignore history API errors inside restricted iframes.
-    }
-  }, [view, isAdmin, schoolNameHint]);
 
   const applyPortalData = useCallback(
     (data: CachedPortalData, adminFlag: boolean, staffFlag: boolean) => {
@@ -489,45 +377,10 @@ export default function App() {
       setAdminInvites(data.adminInvites);
       setMyAssignedSubjects(data.myAssignedSubjects || []);
       setMyPermissions(data.myPermissions || []);
-      const schoolList = data.schools || [];
-      setSchools(schoolList);
       if (adminFlag) {
         setPublicTutors(data.publicTutors);
       } else if (publicTutorsLenRef.current === 0) {
         void fetchPublicTutors().then(setPublicTutors);
-      }
-
-      // Route dedicated school accounts directly to ONLY their Report Cards page.
-      if (!staffFlag && schoolList.length > 0 && !pendingLiveLinkRef.current) {
-        const currentSchool = activeSchoolRef.current;
-        const picked =
-          currentSchool && schoolList.some((s) => s.id === currentSchool.id)
-            ? schoolList.find((s) => s.id === currentSchool.id) || schoolList[0]
-            : schoolList[0];
-        schoolLinkModeRef.current = true;
-        saveStoredSchoolMode(picked.name);
-        setActiveSchool(picked);
-        navigateView('school', {replace: true});
-        return;
-      }
-
-      // Clear stale school mode if a KingsBridge staff/admin or non-school account opens the main site directly.
-      if ((staffFlag || schoolList.length === 0) && !isSchoolOnlyUrl() && schoolLinkModeRef.current) {
-        schoolLinkModeRef.current = false;
-        clearStoredSchoolMode();
-        if (!pendingLiveLinkRef.current) {
-          navigateView('portal', {replace: true});
-          return;
-        }
-      }
-
-      // If someone opened the standalone ?view=school link directly, stay on the school view.
-      if (schoolLinkModeRef.current && !pendingLiveLinkRef.current) {
-        if (schoolList.length === 1) {
-          setActiveSchool(schoolList[0]);
-        }
-        navigateView('school', {replace: true});
-        return;
       }
 
       // If user arrived via a shared ?view=live&room=... link, open that exact room directly after sign-in
@@ -585,14 +438,7 @@ export default function App() {
 
       setPortalLoading(true);
       try {
-        const [data, loadedSchools] = await Promise.all([
-          fetchPortalData(userProfile.uid, adminFlag, staffFlag, userProfile.email),
-          adminFlag
-            ? fetchAllSchools()
-            : !staffFlag
-              ? fetchMySchools(userProfile.uid, userProfile.email)
-              : Promise.resolve([]),
-        ]);
+        const data = await fetchPortalData(userProfile.uid, adminFlag, staffFlag, userProfile.email);
         const normalized: CachedPortalData = {
           courses: data.courses,
           sessions: data.sessions,
@@ -608,7 +454,6 @@ export default function App() {
           tutorInvites: data.tutorInvites,
           adminInvites: data.adminInvites,
           publicTutors: data.publicTutors,
-          schools: loadedSchools,
           myAssignedSubjects: data.myAssignedSubjects || [],
           myPermissions: data.myPermissions || [],
         };
@@ -703,12 +548,7 @@ export default function App() {
         setAdminInvites([]);
         setMyAssignedSubjects([]);
         setMyPermissions([]);
-        setSchools([]);
-        setActiveSchool(null);
-        setView((prev) => {
-          if (schoolLinkModeRef.current) return 'school';
-          return prev === 'portal' || prev === 'school' ? 'public' : prev;
-        });
+        setView((prev) => (prev === 'portal' ? 'public' : prev));
       }
       setAuthReady(true);
     });
@@ -725,7 +565,7 @@ export default function App() {
     forceFreshProfileRef.current = true;
     try {
       await signInWithPopup(auth, googleProvider);
-      if (!pendingLiveLinkRef.current && !schoolLinkModeRef.current) {
+      if (!pendingLiveLinkRef.current) {
         navigateView('portal', {tab: 'overview'});
       }
     } catch (err) {
@@ -739,7 +579,7 @@ export default function App() {
     forceFreshProfileRef.current = true;
     try {
       await signInWithEmail(email, password);
-      if (!pendingLiveLinkRef.current && !schoolLinkModeRef.current) {
+      if (!pendingLiveLinkRef.current) {
         navigateView('portal', {tab: 'overview'});
       }
     } catch (err) {
@@ -754,34 +594,12 @@ export default function App() {
 
   const handleSignOut = async () => {
     const uid = lastAuthUidRef.current || auth.currentUser?.uid || null;
-    const isRealSchoolUser = Boolean(!isAdmin && !isStaff && activeSchool);
-    const stayOnSchoolPage = isRealSchoolUser || (isSchoolOnlyUrl() && !isAdmin);
-    const rememberedName = activeSchool?.name || schoolNameHint;
     clearUidCaches(uid);
     clearSessionView();
     forceFreshProfileRef.current = false;
     await signOut(auth);
     historyDepthRef.current = 0;
-    setActiveSchool(null);
-    setSchools([]);
     setPortalTab('overview');
-    if (stayOnSchoolPage) {
-      if (isRealSchoolUser) {
-        saveStoredSchoolMode(rememberedName || undefined);
-      }
-      setView('school');
-      const query = rememberedName
-        ? `?view=school&name=${encodeURIComponent(rememberedName)}`
-        : '?view=school';
-      window.history.replaceState(
-        {kbView: 'school'} satisfies KbHistoryState,
-        '',
-        `${window.location.pathname}${query}`,
-      );
-      return;
-    }
-    schoolLinkModeRef.current = false;
-    clearStoredSchoolMode();
     navigateView('public', {replace: true});
   };
 
@@ -926,58 +744,6 @@ export default function App() {
             <p className="text-sm font-medium text-kb-ink">Opening your KingsBridge portal...</p>
           </div>
         </div>
-      ) : view === 'school' && activeSchool && profile ? (
-        <SchoolReportsView
-          school={activeSchool}
-          isAdmin={isAdmin}
-          currentUserId={profile.uid}
-          onSchoolUpdated={(updated) => {
-            setActiveSchool(updated);
-            if (!isAdmin) saveStoredSchoolMode(updated.name);
-            setSchools((prev) => {
-              const next = prev.map((s) => (s.id === updated.id ? updated : s));
-              const cacheKey = `${PORTAL_CACHE_PREFIX}${profile.uid}`;
-              const cached = readTimedCache<CachedPortalData>(cacheKey, SESSION_CACHE_TTL_MS);
-              if (cached) writeTimedCache(cacheKey, {...cached, schools: next});
-              return next;
-            });
-          }}
-          onSchoolDeleted={(schoolId) => {
-            setSchools((prev) => {
-              const next = prev.filter((s) => s.id !== schoolId);
-              const cacheKey = `${PORTAL_CACHE_PREFIX}${profile.uid}`;
-              const cached = readTimedCache<CachedPortalData>(cacheKey, SESSION_CACHE_TTL_MS);
-              if (cached) writeTimedCache(cacheKey, {...cached, schools: next});
-              return next;
-            });
-            setActiveSchool(null);
-            clearStoredSchoolMode();
-            handleBackNavigation('portal');
-          }}
-          onBack={
-            isAdmin
-              ? () => {
-                  schoolLinkModeRef.current = false;
-                  clearStoredSchoolMode();
-                  handleBackNavigation('portal');
-                }
-              : undefined
-          }
-          onSignOut={handleSignOut}
-        />
-      ) : view === 'school' ? (
-        <SchoolSignInView
-          schoolNameHint={schoolNameHint || undefined}
-          loading={Boolean(profile) && (portalLoading || !authReady)}
-          signedInEmail={profile?.email}
-          errorMessage={authError || undefined}
-          availableSchools={schools}
-          onSelectSchool={(sch) => setActiveSchool(sch)}
-          onGoogleSignIn={handleGoogleSignIn}
-          onEmailSignIn={handleEmailSignIn}
-          onResetPassword={handleResetPassword}
-          onSignOut={profile ? handleSignOut : undefined}
-        />
       ) : view === 'portal' && profile ? (
         <PortalView
           profile={profile}
@@ -998,16 +764,6 @@ export default function App() {
           tutorInvites={tutorInvites}
           adminInvites={adminInvites}
           publicTutors={publicTutors}
-          schools={schools}
-          onAddSchool={isAdmin ? () => setShowAddSchoolModal(true) : undefined}
-          onOpenSchool={
-            isAdmin
-              ? (sch) => {
-                  setActiveSchool(sch);
-                  navigateView('school');
-                }
-              : undefined
-          }
           myAssignedSubjects={myAssignedSubjects}
           myPermissions={myPermissions}
           activeTab={portalTab}
@@ -1028,26 +784,6 @@ export default function App() {
           onOpenQuizzes={() => navigateView('quizzes')}
           onSignIn={handleOpenSignIn}
           onSignOut={handleSignOut}
-        />
-      )}
-      {showAddSchoolModal && profile && (
-        <AddSchoolModal
-          isAdmin={isAdmin}
-          onSaved={(created) => {
-            setShowAddSchoolModal(false);
-            setSchools((prev) => {
-              const next = [...prev.filter((s) => s.id !== created.id), created].sort((a, b) =>
-                a.name.localeCompare(b.name),
-              );
-              const cacheKey = `${PORTAL_CACHE_PREFIX}${profile.uid}`;
-              const cached = readTimedCache<CachedPortalData>(cacheKey, SESSION_CACHE_TTL_MS);
-              if (cached) writeTimedCache(cacheKey, {...cached, schools: next});
-              return next;
-            });
-            setActiveSchool(created);
-            navigateView('school');
-          }}
-          onClose={() => setShowAddSchoolModal(false)}
         />
       )}
       {showSignInModal && (

@@ -86,56 +86,6 @@ export async function createLearnerAuthAccount(params: {
   }
 }
 
-export async function createSchoolAuthAccount(params: {
-  email: string;
-  password: string;
-  schoolName: string;
-}): Promise<{uid: string; email: string}> {
-  const cleanEmail = params.email.trim().toLowerCase();
-  const cleanName = params.schoolName.trim().slice(0, 100) || cleanEmail.split('@')[0] || 'Partner School';
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
-    throw new Error('Please enter a valid school login email address.');
-  }
-  if (params.password.length < 8) {
-    throw new Error('Password must be at least 8 characters long.');
-  }
-
-  const {secondaryAuth, secondaryDb} = getSecondaryServices();
-  try {
-    const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, params.password);
-    await updateProfile(cred.user, {displayName: cleanName});
-    await setDoc(doc(secondaryDb, 'users', cred.user.uid), {
-      uid: cred.user.uid,
-      displayName: cleanName,
-      email: cleanEmail,
-      role: 'parent',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    const createdUid = cred.user.uid;
-    await signOut(secondaryAuth);
-    return {uid: createdUid, email: cleanEmail};
-  } catch (err) {
-    await signOut(secondaryAuth).catch(() => {});
-    const code = (err as {code?: string})?.code || '';
-    if (code === 'auth/email-already-in-use') {
-      throw new Error(
-        'An account with this email already exists. Leave the password blank so they can sign in with their existing password or Google, or use Send Reset Email after saving.',
-      );
-    }
-    if (code === 'auth/operation-not-allowed') {
-      throw new Error('Enable Email/Password sign-in in Firebase Console → Authentication → Sign-in method first.');
-    }
-    if (code === 'auth/weak-password') {
-      throw new Error('Please choose a stronger password (at least 8 characters).');
-    }
-    if (code === 'auth/invalid-email') {
-      throw new Error('Please enter a valid school email address.');
-    }
-    throw err instanceof Error ? err : new Error('Could not create school login account.');
-  }
-}
-
 export async function signInWithEmail(email: string, password: string): Promise<void> {
   await signInWithEmailAndPassword(auth, email.trim(), password);
 }

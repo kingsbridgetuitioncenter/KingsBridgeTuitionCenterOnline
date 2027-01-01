@@ -218,22 +218,3 @@ export type PortalTab =
   | 'oversight'
   | 'inquiries'
   | 'tutors';
-
-export interface SchoolBranding {
-  name: string;
-  location?: string;
-  phone?: string;
-  motto?: string;
-  headTeacher?: string;
-}
-
-export interface SchoolRecord {
-  id: string;
-  name: string;
-  location: string;
-  phone: string;
-  motto: string;
-  headTeacher: string;
-  adminEmail: string;
-  linkedUid?: string;
-}

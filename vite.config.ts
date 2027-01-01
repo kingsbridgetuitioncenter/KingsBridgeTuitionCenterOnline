@@ -14,7 +14,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['kt-mark.png', 'kingsbridge-logo.png', 'apple-touch-icon.png', 'manifest.webmanifest', 'school-manifest.json'],
+        includeAssets: ['kt-mark.png', 'kingsbridge-logo.png', 'apple-touch-icon.png', 'manifest.webmanifest'],
         manifest: false,
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,

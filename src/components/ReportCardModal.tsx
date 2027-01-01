@@ -5,7 +5,7 @@ import {deleteAssessment, updateAssessment, updateStudentNotes} from '../lib/fir
 import {downloadFeeReceiptPdf, downloadReportCardPdf, type ReportCardRankInfo} from '../lib/pdfExport';
 import {computeEczGrade, formatOrdinal} from '../lib/reportRanking';
 import {useBackHandler} from '../lib/backStack';
-import type {Assessment, AttendanceRecord, PaymentReceipt, SchoolBranding, Student} from '../types';
+import type {Assessment, AttendanceRecord, PaymentReceipt, Student} from '../types';
 
 interface ReportCardModalProps {
   student: Student;
@@ -15,7 +15,6 @@ interface ReportCardModalProps {
   isStaff?: boolean;
   isAdmin?: boolean;
   currentUserId?: string;
-  branding?: SchoolBranding;
   onSaveNotes?: (studentId: string, notes: string) => Promise<void>;
   onUpdateResult?: (
     assessmentId: string,
@@ -35,7 +34,6 @@ export function ReportCardModal({
   isStaff = false,
   isAdmin = false,
   currentUserId = '',
-  branding,
   onSaveNotes,
   onUpdateResult,
   onDeleteResult,
@@ -194,7 +192,6 @@ export function ReportCardModal({
                   totalRanked: rankInfo?.totalRanked ?? 0,
                   termLabel: rankInfo?.termLabel,
                   filterLabel: rankInfo?.filterLabel,
-                  branding: branding || rankInfo?.branding,
                 })
               }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] cursor-pointer"
@@ -224,26 +221,20 @@ export function ReportCardModal({
         {/* Official Report Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-kb-emerald-border pb-5">
           <div className="flex items-start gap-3">
-            {!branding && (
-              <img
-                src={ASSETS.logoMark}
-                alt="KingsBridge Tuition Center logo"
-                className="w-11 h-11 object-contain shrink-0 mt-0.5"
-              />
-            )}
+            <img
+              src={ASSETS.logoMark}
+              alt="KingsBridge Tuition Center logo"
+              className="w-11 h-11 object-contain shrink-0 mt-0.5"
+            />
             <div>
               <p className="font-serif text-2xl font-semibold text-kb-ink">
-                {branding?.name || 'KingsBridge Tuition Center'}
+                KingsBridge Tuition Center
               </p>
               <p className="text-xs text-kb-muted mt-1">
-                {branding
-                  ? [branding.location, branding.motto].filter(Boolean).join(' · ') || 'Official Academic Report Card'
-                  : 'Monze, Southern Province, Zambia · ECZ Academic Tuition & Online Classes'}
+                Monze, Southern Province, Zambia · ECZ Academic Tuition &amp; Online Classes
               </p>
               <p className="text-xs text-kb-muted">
-                {branding
-                  ? branding.phone || ''
-                  : 'admissions@kingsbridgemonze.zm · +260 979 197 369'}
+                admissions@kingsbridgemonze.zm · +260 979 197 369
               </p>
             </div>
           </div>
@@ -262,17 +253,13 @@ export function ReportCardModal({
           <div className="space-y-1">
             <p><span className="text-kb-muted">Learner Name:</span> <strong className="text-kb-ink">{student.fullName}</strong></p>
             <p><span className="text-kb-muted">Level / Grade:</span> <strong className="text-kb-ink">{student.gradeLevel}</strong></p>
-            {!branding && (
-              <p><span className="text-kb-muted">Program:</span> <strong className="text-kb-ink">{student.primaryCourse}</strong></p>
-            )}
+            <p><span className="text-kb-muted">Program:</span> <strong className="text-kb-ink">{student.primaryCourse}</strong></p>
           </div>
           <div className="space-y-1">
             {rankInfo?.termLabel && (
               <p><span className="text-kb-muted">Term:</span> <strong className="text-kb-ink">{rankInfo.termLabel}</strong></p>
             )}
-            {!branding && (
-              <p><span className="text-kb-muted">Attendance Rate:</span> <strong className="font-mono text-kb-ink tabular-nums">{student.attendanceRate}%</strong> {studentAtt.length > 0 ? `(${presentCount}/${studentAtt.length} logged)` : ''}</p>
-            )}
+            <p><span className="text-kb-muted">Attendance Rate:</span> <strong className="font-mono text-kb-ink tabular-nums">{student.attendanceRate}%</strong> {studentAtt.length > 0 ? `(${presentCount}/${studentAtt.length} logged)` : ''}</p>
             <p>
               <span className="text-kb-muted">Average Score:</span>{' '}
               <strong className="font-mono text-kb-emerald-text tabular-nums">{averagePct !== null ? `${averagePct}%` : 'Pending'}</strong>
@@ -497,12 +484,8 @@ export function ReportCardModal({
           </div>
           <div className="grid grid-cols-2 gap-8 pt-6 text-xs text-kb-muted">
             <div className="border-t border-kb-ink pt-2">
-              <p className="font-semibold text-kb-ink">{branding?.headTeacher?.trim() || 'Mr. Lovewell Moonze'}</p>
-              <p>
-                {branding
-                  ? [branding.location, branding.phone].filter(Boolean).join(' · ') || 'Head Teacher / Director'
-                  : `Director · ${CENTER_CONTACT.phoneDisplay} · Monze, Zambia`}
-              </p>
+              <p className="font-semibold text-kb-ink">Mr. Lovewell Moonze</p>
+              <p>Director · {CENTER_CONTACT.phoneDisplay} · Monze, Zambia</p>
             </div>
             <div className="border-t border-kb-ink pt-2">
               <p className="font-semibold text-kb-ink">Class Tutor / Examiner</p>
