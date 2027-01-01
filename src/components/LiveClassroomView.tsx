@@ -178,6 +178,9 @@ export function LiveClassroomView({
   const [localPdfMeta, setLocalPdfMeta] = useState<{title: string; totalPages: number} | null>(null);
   const [boardInteraction, setBoardInteraction] = useState<'draw' | 'scroll'>('draw');
   const [boardFocused, setBoardFocused] = useState(false);
+  const [tutorAlerts, setTutorAlerts] = useState<
+    Array<{id: string; uid: string; name: string; kind: 'joined' | 'hand'; canSpeak: boolean; createdAt: number}>
+  >([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const whiteboardWrapRef = useRef<HTMLDivElement | null>(null);
@@ -213,6 +216,43 @@ export function LiveClassroomView({
   const stopLocalRecordingRef = useRef<(() => Promise<void>) | null>(null);
   const removedByTutorRef = useRef(false);
   const handRaisedRef = useRef(false);
+  const participantsInitializedRef = useRef(false);
+  const seenParticipantUidsRef = useRef<Set<string>>(new Set());
+  const prevHandsRaisedRef = useRef<Set<string>>(new Set());
+  const isStaffRef = useRef(isStaff);
+  const isAuthenticatedRef = useRef(isAuthenticated);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  isStaffRef.current = isStaff;
+  isAuthenticatedRef.current = isAuthenticated;
+
+  const playTutorChime = useCallback((kind: 'joined' | 'hand') => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
+      const notes = kind === 'hand' ? [587.33, 880] : [523.25, 659.25];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.11);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.07, now + i * 0.11 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.11);
+        osc.stop(now + i * 0.11 + 0.26);
+      });
+    } catch {
+      // Ignore if browser blocks audio before user interaction.
+    }
+  }, []);
 
   useEffect(() => {
     stageModeRef.current = stageMode;
@@ -297,6 +337,86 @@ export function LiveClassroomView({
         setParticipants(list);
         const me = list.find((p) => p.userId === userId);
         if (me) setHandRaised(me.handRaised);
+
+        const nextSeen = seenParticipantUidsRef.current;
+        const prevHands = prevHandsRaisedRef.current;
+        const currentHands = new Set<string>();
+        const newAlerts: Array<{
+          id: string;
+          uid: string;
+          name: string;
+          kind: 'joined' | 'hand';
+          canSpeak: boolean;
+          createdAt: number;
+        }> = [];
+        const now = Date.now();
+
+        for (const p of list) {
+          if (p.handRaised) currentHands.add(p.userId);
+          if (!participantsInitializedRef.current) {
+            nextSeen.add(p.userId);
+            continue;
+          }
+          if (!isStaffRef.current || !isAuthenticatedRef.current) {
+            nextSeen.add(p.userId);
+            continue;
+          }
+          if (p.userId === userId || isStaffRoleLabel(p.role)) {
+            nextSeen.add(p.userId);
+            continue;
+          }
+          const canSpeakNow = Boolean(p.canSpeak && !p.forceMuted);
+          if (!nextSeen.has(p.userId)) {
+            nextSeen.add(p.userId);
+            newAlerts.push({
+              id: `join-${p.userId}-${now}`,
+              uid: p.userId,
+              name: p.name || 'Student',
+              kind: 'joined',
+              canSpeak: canSpeakNow,
+              createdAt: now,
+            });
+          } else if (p.handRaised && !prevHands.has(p.userId)) {
+            newAlerts.push({
+              id: `hand-${p.userId}-${now}`,
+              uid: p.userId,
+              name: p.name || 'Student',
+              kind: 'hand',
+              canSpeak: canSpeakNow,
+              createdAt: now,
+            });
+          }
+        }
+
+        participantsInitializedRef.current = true;
+        prevHandsRaisedRef.current = currentHands;
+
+        if (newAlerts.length > 0) {
+          const chimeKind = newAlerts.some((a) => a.kind === 'hand') ? 'hand' : 'joined';
+          playTutorChime(chimeKind);
+          setTutorAlerts((prev) => {
+            const byUid = new Set(newAlerts.map((a) => a.uid));
+            const kept = prev.filter((a) => !byUid.has(a.uid));
+            return [...newAlerts, ...kept].slice(0, 3);
+          });
+        } else if (isStaffRef.current) {
+          // Keep existing alert states synced (e.g. remove hand alert when lowered or update canSpeak).
+          setTutorAlerts((prev) => {
+            if (prev.length === 0) return prev;
+            const byUser = new Map(list.map((p) => [p.userId, p]));
+            return prev
+              .filter((a) => {
+                const peer = byUser.get(a.uid);
+                if (!peer) return false;
+                if (a.kind === 'hand' && !peer.handRaised) return false;
+                return true;
+              })
+              .map((a) => {
+                const peer = byUser.get(a.uid);
+                return peer ? {...a, canSpeak: Boolean(peer.canSpeak && !peer.forceMuted)} : a;
+              });
+          });
+        }
       },
       onStatus: (synced) => setConnected(synced),
       onError: (message) => setSyncError(message),
@@ -594,6 +714,32 @@ export function LiveClassroomView({
       }
     }
   }, [stageMode, boardFocused]);
+
+  useEffect(() => {
+    participantsInitializedRef.current = false;
+    seenParticipantUidsRef.current.clear();
+    prevHandsRaisedRef.current.clear();
+    setTutorAlerts([]);
+  }, [roomId]);
+
+  useEffect(() => {
+    if (tutorAlerts.length === 0) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setTutorAlerts((prev) =>
+        prev.filter((a) => now - a.createdAt < (a.kind === 'hand' ? 20_000 : 12_000)),
+      );
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [tutorAlerts.length]);
+
+  useEffect(() => {
+    return () => {
+      const ctx = audioCtxRef.current;
+      audioCtxRef.current = null;
+      if (ctx) void ctx.close().catch(() => {});
+    };
+  }, []);
 
   const toggleBoardFocus = () => {
     if (!boardFocused) {
@@ -1209,6 +1355,84 @@ export function LiveClassroomView({
     }
   };
 
+  const tutorAlertsNode =
+    isStaff && isAuthenticated && tutorAlerts.length > 0 ? (
+      <div
+        aria-live="polite"
+        className="fixed top-16 right-4 z-[60] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm pointer-events-none"
+      >
+        {tutorAlerts.map((alert) => (
+          <div
+            key={alert.id}
+            className={`pointer-events-auto rounded-lg shadow-lg border p-3 flex items-start justify-between gap-3 ${
+              alert.kind === 'hand'
+                ? 'bg-kb-brass-soft border-[#9C7125]/50 text-kb-ink'
+                : 'bg-kb-surface border-kb-border text-kb-ink'
+            }`}
+          >
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-semibold flex items-center gap-1.5">
+                {alert.kind === 'hand' ? (
+                  <Hand className="w-3.5 h-3.5 text-kb-brass-text shrink-0" />
+                ) : (
+                  <Users className="w-3.5 h-3.5 text-kb-emerald-text shrink-0" />
+                )}
+                <span className="truncate">
+                  {alert.name} {alert.kind === 'hand' ? 'raised their hand' : 'joined the class'}
+                </span>
+              </p>
+              <p className="text-[11px] text-kb-muted">
+                {alert.canSpeak ? 'Mic is already allowed.' : 'Mic is currently muted.'}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {!alert.canSpeak && (
+                  <button
+                    type="button"
+                    disabled={moderationBusyUid === alert.uid}
+                    onClick={() => {
+                      void handleAllowSpeak(alert.uid, true)
+                        .then(() => {
+                          setTutorAlerts((prev) => prev.filter((a) => a.id !== alert.id));
+                        })
+                        .catch(() => {});
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0F4C3A] text-white rounded hover:bg-[#0B3A2C] disabled:opacity-50 cursor-pointer"
+                  >
+                    <Mic className="w-3 h-3" />
+                    Allow Speak
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (boardFocused) {
+                      setBoardFocused(false);
+                      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+                        void document.exitFullscreen().catch(() => {});
+                      }
+                    }
+                    setSideTab('people');
+                    setTutorAlerts((prev) => prev.filter((a) => a.id !== alert.id));
+                  }}
+                  className="px-2 py-1 text-[11px] font-medium border border-kb-border bg-kb-surface text-kb-ink rounded hover:bg-kb-subtle cursor-pointer"
+                >
+                  Open People
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss alert"
+              onClick={() => setTutorAlerts((prev) => prev.filter((a) => a.id !== alert.id))}
+              className="p-0.5 text-kb-muted hover:text-kb-ink rounded cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+    ) : null;
+
   return (
     <div className="min-h-screen bg-kb-canvas flex flex-col">
       {/* Classroom Header */}
@@ -1315,6 +1539,9 @@ export function LiveClassroomView({
         </div>
       </header>
 
+      {/* Tutor Alerts (Student Joined / Hand Raised) — visible above Whiteboard Full Screen & Live Video */}
+      {!boardFocused && tutorAlertsNode}
+
       {/* Sticky Recording Notification Banner (visible across Whiteboard, Video, and late joiners) */}
       {recordingState.isRecording ? (
         <div
@@ -1375,6 +1602,7 @@ export function LiveClassroomView({
                 : 'hidden'
             }
           >
+              {boardFocused && tutorAlertsNode}
               {/* Live Voice Status Strip above Whiteboard */}
               {session.meetingProvider === 'Jitsi Built-In' && (
                 videoCallState.inCall ? (
@@ -2099,6 +2327,15 @@ export function LiveClassroomView({
             >
               <Users className="w-3.5 h-3.5 shrink-0" />
               <span>({activeParticipants.length})</span>
+              {isStaff &&
+                activeParticipants.some(
+                  (p) => p.userId !== userId && !isStaffRoleLabel(p.role) && p.handRaised,
+                ) && (
+                  <Hand
+                    aria-label="Student hand raised"
+                    className="w-3 h-3 text-kb-brass-text shrink-0"
+                  />
+                )}
             </button>
             <button
               type="button"
