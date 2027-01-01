@@ -257,6 +257,7 @@ export default function App() {
   profileRef.current = profile;
   const activeSchoolRef = useRef<SchoolRecord | null>(null);
   activeSchoolRef.current = activeSchool;
+  const isAdminRef = useRef(false);
   const lastAuthUidRef = useRef<string | null>(null);
   const forceFreshProfileRef = useRef(false);
   const publicTutorsLenRef = useRef(0);
@@ -294,6 +295,16 @@ export default function App() {
 
   const handleBackNavigation = useCallback(
     (fallbackView?: AppView) => {
+      if (schoolLinkModeRef.current && !isAdminRef.current) {
+        writeSessionView('school');
+        setView('school');
+        window.history.replaceState(
+          {kbView: 'school'} satisfies KbHistoryState,
+          '',
+          `${window.location.pathname}?view=school`,
+        );
+        return;
+      }
       if (historyDepthRef.current > 0) {
         window.history.back();
         return;
@@ -332,8 +343,32 @@ export default function App() {
       const state = (event.state || {}) as Partial<KbHistoryState>;
       historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
       pendingLiveLinkRef.current = null;
+
+      // Keep standalone school visitors and school accounts inside the school view on Back.
+      if (schoolLinkModeRef.current && !isAdminRef.current) {
+        writeSessionView('school');
+        setView('school');
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('view', 'school');
+          window.history.pushState(
+            {kbView: 'school', kbSchoolGuard: true},
+            '',
+            url.pathname + url.search,
+          );
+        } catch {
+          // Ignore history API errors.
+        }
+        return;
+      }
+
       const targetView: AppView = state.kbView || 'public';
-      if ((targetView === 'portal' || targetView === 'school') && !profileRef.current) {
+      if (targetView === 'school' && !profileRef.current) {
+        writeSessionView('school');
+        setView('school');
+        return;
+      }
+      if (targetView === 'portal' && !profileRef.current) {
         writeSessionView('public');
         setView('public');
         return;
@@ -405,8 +440,39 @@ export default function App() {
       (profile.role === 'admin' ||
         (auth.currentUser?.emailVerified && isDirectorOwnerEmail(profile.email))),
   );
+  isAdminRef.current = isAdmin;
 
   const isStaff = Boolean(isAdmin || profile?.role === 'tutor');
+
+  useEffect(() => {
+    if (view !== 'school' || isAdmin) return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('view') !== 'school' && url.searchParams.get('view') !== 'reports') {
+        url.searchParams.set('view', 'school');
+        const name = activeSchoolRef.current?.name || schoolNameHint;
+        if (name) url.searchParams.set('name', name);
+        window.history.replaceState(
+          {kbView: 'school'} satisfies KbHistoryState,
+          '',
+          url.pathname + url.search,
+        );
+      }
+      const curState = (window.history.state || {}) as Record<string, unknown>;
+      if (curState.kbView !== 'school' || curState.kbOverlayId) return;
+      // Add one sentinel school entry so a Back press stays on the school portal
+      // instead of revealing an earlier KingsBridge history entry.
+      if (!curState.kbSchoolGuard) {
+        window.history.pushState(
+          {kbView: 'school', kbSchoolGuard: true},
+          '',
+          url.pathname + url.search,
+        );
+      }
+    } catch {
+      // Ignore history API errors inside restricted iframes.
+    }
+  }, [view, isAdmin, schoolNameHint]);
 
   const applyPortalData = useCallback(
     (data: CachedPortalData, adminFlag: boolean, staffFlag: boolean) => {

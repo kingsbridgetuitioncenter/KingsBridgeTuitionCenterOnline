@@ -1682,6 +1682,7 @@ export async function createSchool(input: {
   motto: string;
   headTeacher: string;
   adminEmail: string;
+  linkedUid?: string;
 }): Promise<SchoolRecord> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Not signed in');
@@ -1692,19 +1693,33 @@ export async function createSchool(input: {
   const motto = input.motto.trim().slice(0, 140);
   const headTeacher = (input.headTeacher.trim() || 'Head Teacher').slice(0, 100);
   const adminEmail = input.adminEmail.trim().toLowerCase().slice(0, 160);
+  const linkedUid = input.linkedUid?.trim().slice(0, 128) || '';
+  const payload: Record<string, unknown> = {
+    name,
+    location,
+    phone,
+    motto,
+    headTeacher,
+    adminEmail,
+    createdByUid: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (linkedUid) {
+    payload.linkedUid = linkedUid;
+  }
   try {
-    await setDoc(doc(db, 'schools', id), {
+    await setDoc(doc(db, 'schools', id), payload);
+    return {
+      id,
       name,
       location,
       phone,
       motto,
       headTeacher,
       adminEmail,
-      createdByUid: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return {id, name, location, phone, motto, headTeacher, adminEmail};
+      ...(linkedUid ? {linkedUid} : {}),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `schools/${id}`);
   }
@@ -1719,6 +1734,7 @@ export async function updateSchoolDetails(
     motto: string;
     headTeacher: string;
     adminEmail?: string;
+    linkedUid?: string;
   },
 ): Promise<void> {
   const payload: Record<string, unknown> = {
@@ -1731,6 +1747,9 @@ export async function updateSchoolDetails(
   };
   if (typeof input.adminEmail === 'string' && input.adminEmail.trim()) {
     payload.adminEmail = input.adminEmail.trim().toLowerCase().slice(0, 160);
+  }
+  if (typeof input.linkedUid === 'string' && input.linkedUid.trim()) {
+    payload.linkedUid = input.linkedUid.trim().slice(0, 128);
   }
   try {
     await updateDoc(doc(db, 'schools', schoolId), payload);

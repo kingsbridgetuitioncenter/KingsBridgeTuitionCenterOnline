@@ -1,5 +1,10 @@
 import React, {useState} from 'react';
-import {Building2, Check, X} from 'lucide-react';
+import {Building2, Check, Eye, EyeOff, KeyRound, Mail, X} from 'lucide-react';
+import {
+  createSchoolAuthAccount,
+  sendResetEmail,
+  setOrUpdateAccountPassword,
+} from '../lib/firebase';
 import {createSchool, updateSchoolDetails} from '../lib/firestoreService';
 import {useBackHandler} from '../lib/backStack';
 import type {SchoolRecord} from '../types';
@@ -11,6 +16,19 @@ interface AddSchoolModalProps {
   onClose: () => void;
 }
 
+function generateReadablePassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const buf = new Uint8Array(10);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(buf);
+  } else {
+    for (let i = 0; i < buf.length; i += 1) {
+      buf[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(buf, (b) => chars[b % chars.length]).join('');
+}
+
 export function AddSchoolModal({
   existingSchool,
   isAdmin = true,
@@ -20,34 +38,76 @@ export function AddSchoolModal({
   useBackHandler(true, onClose);
   const [name, setName] = useState(existingSchool?.name || '');
   const [adminEmail, setAdminEmail] = useState(existingSchool?.adminEmail || '');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [location, setLocation] = useState(existingSchool?.location || '');
   const [phone, setPhone] = useState(existingSchool?.phone || '');
   const [motto, setMotto] = useState(existingSchool?.motto || '');
   const [headTeacher, setHeadTeacher] = useState(existingSchool?.headTeacher || '');
   const [saving, setSaving] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+
+  const canSetPasswordForSchool = isAdmin && (!existingSchool || !existingSchool.linkedUid);
+  const isSchoolChangingOwnPassword = Boolean(existingSchool && !isAdmin);
+
+  const handleSendReset = async () => {
+    setError('');
+    setInfo('');
+    const target = adminEmail.trim().toLowerCase() || existingSchool?.adminEmail || '';
+    if (!target || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(target)) {
+      setError('Enter a valid school login email first.');
+      return;
+    }
+    setSendingReset(true);
+    try {
+      await sendResetEmail(target);
+      setInfo(`Password reset link sent to ${target}.`);
+    } catch {
+      setError('Could not send password reset email. Check the email address and try again.');
+    } finally {
+      setSendingReset(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfo('');
     const cleanName = name.trim();
     const cleanEmail = adminEmail.trim().toLowerCase();
+    const cleanPassword = loginPassword;
+
     if (cleanName.length < 2) {
       setError('Please enter the school name.');
       return;
     }
-    if (!existingSchool && (!cleanEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail))) {
-      setError('Please enter a valid school login email (e.g. Google email).');
+    if ((!existingSchool || isAdmin) && (!cleanEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail))) {
+      setError('Please enter a valid school login email.');
       return;
     }
-    if (existingSchool && isAdmin && (!cleanEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail))) {
-      setError('Please enter a valid school login email.');
+    if ((canSetPasswordForSchool || isSchoolChangingOwnPassword) && cleanPassword.length > 0 && cleanPassword.length < 8) {
+      setError('Password must be at least 8 characters long.');
       return;
     }
 
     setSaving(true);
     try {
       if (existingSchool) {
+        let nextLinkedUid = existingSchool.linkedUid;
+
+        if (canSetPasswordForSchool && cleanPassword.length >= 8) {
+          const account = await createSchoolAuthAccount({
+            email: cleanEmail,
+            password: cleanPassword,
+            schoolName: cleanName,
+          });
+          nextLinkedUid = account.uid;
+        } else if (isSchoolChangingOwnPassword && cleanPassword.length >= 8) {
+          await setOrUpdateAccountPassword(cleanPassword);
+        }
+
         await updateSchoolDetails(existingSchool.id, {
           name: cleanName,
           location,
@@ -55,6 +115,7 @@ export function AddSchoolModal({
           motto,
           headTeacher: headTeacher.trim() || 'Head Teacher',
           ...(isAdmin ? {adminEmail: cleanEmail} : {}),
+          ...(nextLinkedUid && nextLinkedUid !== existingSchool.linkedUid ? {linkedUid: nextLinkedUid} : {}),
         });
         onSaved(
           {
@@ -65,10 +126,20 @@ export function AddSchoolModal({
             motto: motto.trim(),
             headTeacher: headTeacher.trim() || 'Head Teacher',
             adminEmail: isAdmin ? cleanEmail : existingSchool.adminEmail,
+            linkedUid: nextLinkedUid,
           },
           false,
         );
       } else {
+        let linkedUid: string | undefined;
+        if (cleanPassword.length >= 8) {
+          const account = await createSchoolAuthAccount({
+            email: cleanEmail,
+            password: cleanPassword,
+            schoolName: cleanName,
+          });
+          linkedUid = account.uid;
+        }
         const created = await createSchool({
           name: cleanName,
           location,
@@ -76,12 +147,18 @@ export function AddSchoolModal({
           motto,
           headTeacher: headTeacher.trim() || 'Head Teacher',
           adminEmail: cleanEmail,
+          linkedUid,
         });
         onSaved(created, true);
       }
     } catch (err) {
       console.error('Could not save school:', err);
-      setError('Could not save school details. Please check your connection and try again.');
+      const message = err instanceof Error ? err.message : '';
+      if (message && !message.startsWith('{')) {
+        setError(message);
+      } else {
+        setError('Could not save school details. Please check your connection and try again.');
+      }
     } finally {
       setSaving(false);
     }
@@ -106,7 +183,7 @@ export function AddSchoolModal({
             <p className="text-xs text-kb-muted">
               {existingSchool
                 ? 'These details print on the school’s report cards and ranking PDFs.'
-                : 'When this school signs in with the email below, they will see only their own Report Cards page.'}
+                : 'Set an email and password so this school signs in directly to only their Report Cards page.'}
             </p>
           </div>
           <button
@@ -122,6 +199,11 @@ export function AddSchoolModal({
         {error && (
           <div className="p-2.5 text-xs rounded-md bg-kb-danger-soft-alt text-kb-danger-text border border-[#B42318]/20">
             {error}
+          </div>
+        )}
+        {info && (
+          <div className="p-2.5 text-xs rounded-md bg-kb-emerald-soft text-kb-emerald-text border border-kb-emerald-border">
+            {info}
           </div>
         )}
 
@@ -140,7 +222,7 @@ export function AddSchoolModal({
           {(!existingSchool || isAdmin) && (
             <div>
               <label className="block text-xs font-medium text-kb-ink mb-1">
-                School Admin / Login Email *
+                School Login Email *
               </label>
               <input
                 required
@@ -150,8 +232,102 @@ export function AddSchoolModal({
                 placeholder="e.g. schoolname@gmail.com"
                 className="w-full px-3 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink focus:outline-none focus:border-kb-emerald-border"
               />
+            </div>
+          )}
+
+          {canSetPasswordForSchool && (
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-xs font-medium text-kb-ink flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-kb-brass-text" />
+                  {existingSchool ? 'Add Login Password (Optional)' : 'Login Password (8+ characters)'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginPassword(generateReadablePassword());
+                    setShowPassword(true);
+                  }}
+                  className="text-[11px] font-semibold text-kb-emerald-text hover:underline cursor-pointer"
+                >
+                  Generate
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  minLength={8}
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Create password (leave blank for Google only)"
+                  autoComplete="new-password"
+                  className="w-full pl-3 pr-10 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink focus:outline-none focus:border-kb-emerald-border"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-2.5 text-kb-muted hover:text-kb-ink cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               <p className="text-[11px] text-kb-muted mt-1">
-                Use their Google email so they sign in straight to their own Report Cards page.
+                Note this password down and share it with the school alongside their private link. For security, it is stored only in Firebase Auth and cannot be viewed again later.
+              </p>
+            </div>
+          )}
+
+          {isAdmin && existingSchool?.linkedUid && (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-kb-canvas border border-kb-border">
+              <div className="space-y-0.5">
+                <p className="text-xs font-medium text-kb-ink flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-kb-emerald-text" />
+                  Password login is active
+                </p>
+                <p className="text-[11px] text-kb-muted">
+                  Send a reset link if the school forgot their password.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={sendingReset}
+                onClick={handleSendReset}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-kb-border rounded-md bg-kb-surface text-kb-ink hover:bg-kb-subtle disabled:opacity-60 cursor-pointer shrink-0"
+              >
+                <Mail className="w-3.5 h-3.5 text-kb-brass-text" />
+                {sendingReset ? 'Sending...' : 'Send Reset Email'}
+              </button>
+            </div>
+          )}
+
+          {isSchoolChangingOwnPassword && (
+            <div>
+              <label className="block text-xs font-medium text-kb-ink mb-1 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-kb-brass-text" />
+                Set / Change My Login Password (Optional)
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  minLength={8}
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter new password (8+ characters)"
+                  autoComplete="new-password"
+                  className="w-full pl-3 pr-10 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink focus:outline-none focus:border-kb-emerald-border"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-2.5 text-kb-muted hover:text-kb-ink cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <p className="text-[11px] text-kb-muted mt-1">
+                Leave blank to keep your current password.
               </p>
             </div>
           )}

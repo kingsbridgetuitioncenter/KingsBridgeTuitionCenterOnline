@@ -30,7 +30,6 @@ export function SchoolSignInView({
   onResetPassword,
   onSignOut,
 }: SchoolSignInViewProps) {
-  const [showEmailForm, setShowEmailForm] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -187,73 +186,71 @@ export function SchoolSignInView({
                 </div>
               )}
 
+              <form onSubmit={handleEmailSubmit} className="space-y-3">
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-kb-muted absolute left-3 top-2.5" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="School email"
+                    autoComplete="username"
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink"
+                  />
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-kb-muted absolute left-3 top-2.5" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password"
+                    autoComplete="current-password"
+                    className="w-full pl-9 pr-9 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-2.5 text-kb-muted hover:text-kb-ink cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="text-xs text-kb-emerald-text hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 text-sm font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
+                >
+                  {busy ? 'Signing in...' : 'Sign In'}
+                </button>
+              </form>
+
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-kb-border" />
+                <span className="text-[11px] text-kb-muted uppercase">or</span>
+                <div className="h-px flex-1 bg-kb-border" />
+              </div>
+
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleGoogle}
-                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2 text-xs font-semibold border border-kb-border bg-kb-canvas text-kb-ink rounded-md hover:bg-kb-subtle disabled:opacity-60 cursor-pointer"
               >
-                {busy ? 'Signing in...' : 'Continue with Google'}
+                Continue with Google
               </button>
-
-              {!showEmailForm ? (
-                <button
-                  type="button"
-                  onClick={() => setShowEmailForm(true)}
-                  className="w-full py-2 text-xs font-medium text-kb-muted hover:text-kb-ink cursor-pointer"
-                >
-                  Sign in with email &amp; password instead
-                </button>
-              ) : (
-                <form onSubmit={handleEmailSubmit} className="space-y-3 pt-2 border-t border-kb-border">
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-kb-muted absolute left-3 top-2.5" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="School email"
-                      className="w-full pl-9 pr-3 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-kb-muted absolute left-3 top-2.5" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Password"
-                      className="w-full pl-9 pr-9 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-2.5 top-2.5 text-kb-muted hover:text-kb-ink cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <button
-                      type="button"
-                      onClick={handleReset}
-                      className="text-kb-emerald-text hover:underline cursor-pointer"
-                    >
-                      Forgot password?
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
-                    >
-                      Sign In
-                    </button>
-                  </div>
-                </form>
-              )}
             </div>
           )}
         </div>
