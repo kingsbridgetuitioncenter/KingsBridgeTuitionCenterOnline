@@ -981,6 +981,10 @@ export function LiveClassroomView({
       setLocalPdfMeta({title: opened.title, totalPages: opened.totalPages});
       setPdfZoom(1);
       await publishRenderedPage(opened.doc, opened.title, 1);
+      requestAnimationFrame(() => {
+        pdfScrollRef.current?.scrollTo({top: 0, left: 0});
+        pdfScrollRef.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      });
     } catch (err) {
       console.error('Could not open PDF book:', err);
       const rawMsg = err instanceof Error ? err.message : '';
@@ -1002,6 +1006,9 @@ export function LiveClassroomView({
     setPdfBusy(true);
     try {
       await publishRenderedPage(localPdfDocRef.current, localPdfMeta.title, clamped);
+      requestAnimationFrame(() => {
+        pdfScrollRef.current?.scrollTo({top: 0, left: 0});
+      });
     } catch (err) {
       console.error('Could not change PDF page:', err);
       setPdfError(err instanceof Error ? err.message : 'Could not load that page.');
@@ -1434,7 +1441,7 @@ export function LiveClassroomView({
     ) : null;
 
   return (
-    <div className="min-h-screen bg-kb-canvas flex flex-col">
+    <div className="min-h-screen bg-kb-canvas flex flex-col overflow-x-clip">
       {/* Classroom Header */}
       <header className="sticky top-0 z-30 min-h-14 bg-kb-surface border-b border-kb-border px-3 sm:px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4 shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
@@ -1589,16 +1596,16 @@ export function LiveClassroomView({
       ) : null}
 
       {/* Main Split Stage + Side Deck */}
-      <div className="flex-1 grid lg:grid-cols-12 min-h-[calc(100vh-3.5rem)]">
+      <div className="flex-1 grid lg:grid-cols-12 min-h-[calc(100vh-3.5rem)] min-w-0">
         {/* Stage (Whiteboard + persistent Video kept mounted so voice NEVER cuts out) */}
-        <section className="lg:col-span-8 xl:col-span-9 flex flex-col border-b lg:border-b-0 lg:border-r border-kb-border">
+        <section className="lg:col-span-8 xl:col-span-9 min-w-0 flex flex-col border-b lg:border-b-0 lg:border-r border-kb-border">
           <div
             ref={whiteboardWrapRef}
             className={
               stageMode === 'whiteboard'
                 ? boardFocused
-                  ? 'fixed inset-0 z-50 bg-kb-canvas flex flex-col overflow-hidden'
-                  : 'flex-1 flex flex-col'
+                  ? 'fixed inset-0 z-50 bg-kb-canvas flex flex-col overflow-hidden min-w-0'
+                  : 'flex-1 min-w-0 flex flex-col'
                 : 'hidden'
             }
           >
@@ -1887,7 +1894,7 @@ export function LiveClassroomView({
               )}
 
               {boardPage && (
-                <div className="bg-[#F1F4F1] border-b border-kb-border-strong px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="bg-kb-subtle border-b border-kb-border-strong px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <BookOpen className="w-3.5 h-3.5 text-kb-emerald-text shrink-0" />
                     <span className="font-semibold text-kb-ink truncate max-w-[180px] sm:max-w-[260px]">
@@ -2038,14 +2045,14 @@ export function LiveClassroomView({
               {boardPage ? (
                 <div
                   ref={pdfScrollRef}
-                  className={`relative flex-1 ${
-                    boardFocused ? 'min-h-0' : 'min-h-[380px] max-h-[70vh] sm:max-h-[calc(100vh-12rem)]'
-                  } overflow-auto bg-[#E8EBE6] dark:bg-[#0B110E] p-1.5 sm:p-3 select-none touch-auto ${
+                  className={`relative flex-1 w-full max-w-full min-w-0 ${
+                    boardFocused ? 'min-h-0' : 'min-h-[320px] max-h-[78dvh] sm:max-h-[calc(100vh-11rem)]'
+                  } overflow-auto bg-[#E8EBE6] dark:bg-[#0B110E] p-1 sm:p-3 select-none touch-auto ${
                     canWriteBoard && boardInteraction === 'scroll' ? 'cursor-grab active:cursor-grabbing' : ''
                   }`}
                 >
                   <div
-                    className="relative mx-auto bg-white shadow-sm border border-kb-border-strong"
+                    className="relative mx-auto bg-white shadow-sm border border-kb-border-strong box-border"
                     style={{
                       width: `${Math.round(pdfZoom * 100)}%`,
                       maxWidth: pdfZoom <= 1 ? '100%' : 'none',
@@ -2296,7 +2303,7 @@ export function LiveClassroomView({
         </section>
 
         {/* Right Side Deck: Chat / Comments / People / Notes */}
-        <aside className="lg:col-span-4 xl:col-span-3 bg-kb-surface flex flex-col max-h-[600px] lg:max-h-[calc(100vh-3.5rem)]">
+        <aside className="lg:col-span-4 xl:col-span-3 min-w-0 bg-kb-surface flex flex-col max-h-[600px] lg:max-h-[calc(100vh-3.5rem)]">
           <div className="grid grid-cols-4 border-b border-kb-border text-[11px] font-medium">
             <button
               type="button"
