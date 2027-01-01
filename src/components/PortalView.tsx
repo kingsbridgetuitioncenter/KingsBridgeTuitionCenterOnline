@@ -3777,6 +3777,7 @@ export function PortalView({
                 assessments={visibleAssessments}
                 attendance={attendance}
                 courses={courses}
+                sessions={sessions}
                 isStaff={isStaff}
                 onOpenReport={(student, rankInfo, filteredGrades) => {
                   setReportRankInfo(rankInfo);

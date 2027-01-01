@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {Check, Download, Edit3, Eye, FileSpreadsheet, Trophy, X} from 'lucide-react';
+import {PUBLIC_COURSES_FALLBACK, getStudentPaidSubjects} from '../lib/catalog';
 import {batchSaveAssessments, type BatchAssessmentEntry} from '../lib/firestoreService';
 import {
   downloadAllReportCardsPdf,
@@ -13,13 +14,14 @@ import {
   formatOrdinal,
   type StudentRankingRow,
 } from '../lib/reportRanking';
-import type {Assessment, AttendanceRecord, Course, Student} from '../types';
+import type {Assessment, AttendanceRecord, ClassSession, Course, Student} from '../types';
 
 interface ClassReportCardsPanelProps {
   students: Student[];
   assessments: Assessment[];
   attendance: AttendanceRecord[];
   courses: Course[];
+  sessions?: ClassSession[];
   isStaff: boolean;
   onOpenReport: (student: Student, rankInfo?: ReportCardRankInfo, filteredGrades?: Assessment[]) => void;
   onSaved: (message: string) => Promise<void> | void;
@@ -36,6 +38,7 @@ export function ClassReportCardsPanel({
   assessments,
   attendance,
   courses,
+  sessions = [],
   isStaff,
   onOpenReport,
   onSaved,
@@ -48,6 +51,7 @@ export function ClassReportCardsPanel({
   // Batch class mark entry state (staff only).
   const [showBatchEntry, setShowBatchEntry] = useState(false);
   const [entryCourse, setEntryCourse] = useState('');
+  const [customCourse, setCustomCourse] = useState('');
   const [entryTitle, setEntryTitle] = useState('');
   const [entryMaxScore, setEntryMaxScore] = useState('100');
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>({});
@@ -63,14 +67,29 @@ export function ClassReportCardsPanel({
 
   const subjectOptions = useMemo(() => {
     const set = new Set<string>();
+    PUBLIC_COURSES_FALLBACK.forEach((c) => {
+      if (c.title) set.add(c.title);
+    });
     courses.forEach((c) => {
       if (c.title) set.add(c.title);
+    });
+    sessions.forEach((sess) => {
+      if (sess.courseTitle) set.add(sess.courseTitle);
+      if (sess.subject) set.add(sess.subject);
     });
     assessments.forEach((a) => {
       if (a.courseTitle) set.add(a.courseTitle);
     });
+    students.forEach((s) => {
+      if (s.primaryCourse) set.add(s.primaryCourse);
+      getStudentPaidSubjects(s).forEach((ps) => {
+        if (ps) set.add(ps);
+      });
+    });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [courses, assessments]);
+  }, [courses, sessions, assessments, students]);
+
+  const resolvedEntryCourse = (entryCourse === '__custom__' ? customCourse : entryCourse).trim();
 
   const titleOptions = useMemo(() => {
     const set = new Set<string>();
@@ -112,7 +131,7 @@ export function ClassReportCardsPanel({
   // Pre-fill existing marks when tutor edits the same Subject + Assessment title.
   const existingByStudentId = useMemo(() => {
     const map = new Map<string, Assessment>();
-    const cleanCourse = entryCourse.trim().toLowerCase();
+    const cleanCourse = resolvedEntryCourse.toLowerCase();
     const cleanTitle = entryTitle.trim().toLowerCase();
     if (!cleanCourse || !cleanTitle) return map;
     for (const a of assessments) {
@@ -121,7 +140,7 @@ export function ClassReportCardsPanel({
       }
     }
     return map;
-  }, [assessments, entryCourse, entryTitle]);
+  }, [assessments, resolvedEntryCourse, entryTitle]);
 
   const openBatchEntry = () => {
     setEntryCourse(subjectFilter || subjectOptions[0] || '');
@@ -153,12 +172,12 @@ export function ClassReportCardsPanel({
 
   const handleSaveBatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCourse = entryCourse.trim();
+    const cleanCourse = resolvedEntryCourse;
     const cleanTitle = entryTitle.trim();
     const maxScore = Math.max(1, Math.min(1000, Number(entryMaxScore) || 100));
 
     if (!cleanCourse) {
-      onError('Please choose a subject / course first.');
+      onError('Please choose or type a subject / course first.');
       return;
     }
     if (cleanTitle.length < 2) {
@@ -369,17 +388,29 @@ export function ClassReportCardsPanel({
           </div>
 
           <div className="grid sm:grid-cols-3 gap-3">
-            <select
-              required
-              value={entryCourse}
-              onChange={(e) => setEntryCourse(e.target.value)}
-              className="px-3 py-2 text-xs border border-kb-border rounded-md bg-kb-surface text-kb-ink"
-            >
-              <option value="">Select subject / course...</option>
-              {subjectOptions.map((sub) => (
-                <option key={sub} value={sub}>{sub}</option>
-              ))}
-            </select>
+            <div className="space-y-2">
+              <select
+                required
+                value={entryCourse}
+                onChange={(e) => setEntryCourse(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-kb-border rounded-md bg-kb-surface text-kb-ink"
+              >
+                <option value="">Select subject / course...</option>
+                {subjectOptions.map((sub) => (
+                  <option key={sub} value={sub}>{sub}</option>
+                ))}
+                <option value="__custom__">+ Type another subject...</option>
+              </select>
+              {entryCourse === '__custom__' && (
+                <input
+                  required
+                  value={customCourse}
+                  onChange={(e) => setCustomCourse(e.target.value)}
+                  placeholder="Type subject (e.g. Civic Education)"
+                  className="w-full px-3 py-2 text-xs border border-kb-border rounded-md bg-kb-surface text-kb-ink"
+                />
+              )}
+            </div>
             <input
               required
               value={entryTitle}
