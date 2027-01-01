@@ -2040,14 +2040,14 @@ export function LiveClassroomView({
                   ref={pdfScrollRef}
                   className={`relative flex-1 ${
                     boardFocused ? 'min-h-0' : 'min-h-[380px] max-h-[70vh] sm:max-h-[calc(100vh-12rem)]'
-                  } overflow-auto bg-[#E8EBE6] p-2 sm:p-4 select-none touch-auto ${
+                  } overflow-auto bg-[#E8EBE6] dark:bg-[#0B110E] p-1.5 sm:p-3 select-none touch-auto ${
                     canWriteBoard && boardInteraction === 'scroll' ? 'cursor-grab active:cursor-grabbing' : ''
                   }`}
                 >
                   <div
                     className="relative mx-auto bg-white shadow-sm border border-kb-border-strong"
                     style={{
-                      width: `${Math.min(2000, Math.round((boardFocused ? 1120 : 780) * pdfZoom))}px`,
+                      width: `${Math.round(pdfZoom * 100)}%`,
                       maxWidth: pdfZoom <= 1 ? '100%' : 'none',
                       aspectRatio: `${boardPage.width} / ${boardPage.height}`,
                     }}
