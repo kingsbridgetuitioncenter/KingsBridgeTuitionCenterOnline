@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Building2, Check, Eye, EyeOff, KeyRound, Mail, X} from 'lucide-react';
 import {
   createSchoolAuthAccount,
@@ -12,6 +12,7 @@ import type {SchoolRecord} from '../types';
 interface AddSchoolModalProps {
   existingSchool?: SchoolRecord;
   isAdmin?: boolean;
+  focusPassword?: boolean;
   onSaved: (school: SchoolRecord, isNew: boolean) => void;
   onClose: () => void;
 }
@@ -32,10 +33,12 @@ function generateReadablePassword(): string {
 export function AddSchoolModal({
   existingSchool,
   isAdmin = true,
+  focusPassword = false,
   onSaved,
   onClose,
 }: AddSchoolModalProps) {
   useBackHandler(true, onClose);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
   const [name, setName] = useState(existingSchool?.name || '');
   const [adminEmail, setAdminEmail] = useState(existingSchool?.adminEmail || '');
   const [loginPassword, setLoginPassword] = useState('');
@@ -48,6 +51,15 @@ export function AddSchoolModal({
   const [sendingReset, setSendingReset] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+
+  useEffect(() => {
+    if (!focusPassword) return;
+    const t = window.setTimeout(() => {
+      passwordInputRef.current?.scrollIntoView({block: 'center', behavior: 'smooth'});
+      passwordInputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [focusPassword]);
 
   const canSetPasswordForSchool = isAdmin && (!existingSchool || !existingSchool.linkedUid);
   const isSchoolChangingOwnPassword = Boolean(existingSchool && !isAdmin);
@@ -168,11 +180,11 @@ export function AddSchoolModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/50 flex items-start sm:items-center justify-center p-4 overflow-y-auto"
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-kb-surface border border-kb-border rounded-lg max-w-lg w-full p-6 space-y-5 shadow-xl my-8"
+        className="bg-kb-surface border border-kb-border rounded-lg max-w-lg w-full p-6 space-y-5 shadow-xl my-4 sm:my-8"
       >
         <div className="flex items-start justify-between gap-3 border-b border-kb-border pb-3">
           <div className="space-y-0.5">
@@ -255,13 +267,16 @@ export function AddSchoolModal({
               </div>
               <div className="relative">
                 <input
+                  ref={passwordInputRef}
                   type={showPassword ? 'text' : 'password'}
                   minLength={8}
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Create password (leave blank for Google only)"
                   autoComplete="new-password"
-                  className="w-full pl-3 pr-10 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink focus:outline-none focus:border-kb-emerald-border"
+                  className={`w-full pl-3 pr-10 py-2 text-sm border rounded-md bg-kb-canvas text-kb-ink focus:outline-none focus:border-kb-emerald-border ${
+                    focusPassword ? 'border-kb-emerald-border ring-2 ring-kb-emerald-border/25' : 'border-kb-border'
+                  }`}
                 />
                 <button
                   type="button"
@@ -309,13 +324,16 @@ export function AddSchoolModal({
               </label>
               <div className="relative">
                 <input
+                  ref={passwordInputRef}
                   type={showPassword ? 'text' : 'password'}
                   minLength={8}
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Enter new password (8+ characters)"
                   autoComplete="new-password"
-                  className="w-full pl-3 pr-10 py-2 text-sm border border-kb-border rounded-md bg-kb-canvas text-kb-ink focus:outline-none focus:border-kb-emerald-border"
+                  className={`w-full pl-3 pr-10 py-2 text-sm border rounded-md bg-kb-canvas text-kb-ink focus:outline-none focus:border-kb-emerald-border ${
+                    focusPassword ? 'border-kb-emerald-border ring-2 ring-kb-emerald-border/25' : 'border-kb-border'
+                  }`}
                 />
                 <button
                   type="button"

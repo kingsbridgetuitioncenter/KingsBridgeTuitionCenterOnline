@@ -4,6 +4,7 @@ import {
   Building2,
   Check,
   Copy,
+  KeyRound,
   LogOut,
   Plus,
   RefreshCw,
@@ -73,6 +74,7 @@ export function SchoolReportsView({
 
   // School details edit modal
   const [showEditSchool, setShowEditSchool] = useState(false);
+  const [focusSchoolPassword, setFocusSchoolPassword] = useState(false);
   const [confirmDeleteSchool, setConfirmDeleteSchool] = useState(false);
 
   // Report Card Preview modal
@@ -247,7 +249,10 @@ export function SchoolReportsView({
             <ThemeToggle />
             <button
               type="button"
-              onClick={() => setShowEditSchool(true)}
+              onClick={() => {
+                setFocusSchoolPassword(false);
+                setShowEditSchool(true);
+              }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-kb-border rounded-md bg-kb-canvas text-kb-ink hover:bg-kb-subtle cursor-pointer"
             >
               <Settings className="w-3.5 h-3.5 text-kb-brass-text" />
@@ -297,6 +302,21 @@ export function SchoolReportsView({
                 <Copy className="w-3.5 h-3.5 text-kb-brass-text" />
               )}
               {copiedLink ? 'Link Copied' : 'Copy School Link'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFocusSchoolPassword(true);
+                setShowEditSchool(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border border-kb-border bg-kb-canvas text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-kb-brass-text" />
+              {!isAdmin
+                ? 'Change Password'
+                : school.linkedUid
+                  ? 'Password / Reset'
+                  : 'Set Password'}
             </button>
             <button
               type="button"
@@ -550,12 +570,17 @@ export function SchoolReportsView({
         <AddSchoolModal
           existingSchool={school}
           isAdmin={isAdmin}
+          focusPassword={focusSchoolPassword}
           onSaved={(updated) => {
             onSchoolUpdated(updated);
             setShowEditSchool(false);
+            setFocusSchoolPassword(false);
             notify(`Updated details for ${updated.name}.`);
           }}
-          onClose={() => setShowEditSchool(false)}
+          onClose={() => {
+            setShowEditSchool(false);
+            setFocusSchoolPassword(false);
+          }}
         />
       )}
 
