@@ -31,6 +31,31 @@
             var meta = document.querySelector('meta[name="theme-color"]');
             if (meta) meta.setAttribute('content', '#0F1613');
           }
+          var params = new URLSearchParams(window.location.search);
+          var reqView = params.get('view');
+          var isSchool = reqView === 'school' || reqView === 'reports';
+          var schoolName = (params.get('name') || '').trim();
+          if (!isSchool) {
+            var sm = localStorage.getItem('kb_school_mode_v1');
+            if (sm) {
+              var parsed = JSON.parse(sm);
+              if (parsed && parsed.active === true) {
+                isSchool = true;
+                if (!schoolName && typeof parsed.schoolName === 'string') {
+                  schoolName = parsed.schoolName.trim();
+                }
+              }
+            }
+          }
+          var manifestLink = document.createElement('link');
+          manifestLink.rel = 'manifest';
+          manifestLink.href = isSchool ? '%BASE_URL%school-manifest.json' : '%BASE_URL%manifest.webmanifest';
+          document.head.appendChild(manifestLink);
+          if (isSchool) {
+            document.title = schoolName ? schoolName + ' — Report Cards' : 'School Report Cards';
+            var appleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+            if (appleMeta) appleMeta.setAttribute('content', schoolName ? schoolName.slice(0, 12) : 'Reports');
+          }
         } catch (e) {}
       })();
     </script>

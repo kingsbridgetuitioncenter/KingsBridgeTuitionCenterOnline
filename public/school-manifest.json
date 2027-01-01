@@ -1,5 +1,5 @@
 {
-  "id": "./?view=school",
+  "id": "./school-reports-app",
   "name": "School Report Cards",
   "short_name": "Report Cards",
   "description": "Manage learners, enter marks, view class rankings, and download PDF report cards.",

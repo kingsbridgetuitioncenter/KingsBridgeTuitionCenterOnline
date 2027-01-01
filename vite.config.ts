@@ -14,55 +14,8 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['kt-mark.png', 'kingsbridge-logo.png', 'apple-touch-icon.png', 'school-manifest.json'],
-        manifest: {
-          id: base,
-          name: 'KingsBridge Tuition Center',
-          short_name: 'KingsBridge',
-          description: 'Monze ECZ tuition (Grades 5–12, Forms 1–6 & GCE), live online classes, ECZ quizzes, and parent portal.',
-          theme_color: '#0F4C3A',
-          background_color: '#F9F9F7',
-          display: 'standalone',
-          start_url: base,
-          scope: base,
-          categories: ['education'],
-          shortcuts: [
-            {
-              name: 'Open Portal',
-              short_name: 'Portal',
-              description: 'Students, live classes, grades & MoMo fees',
-              url: `${base}?view=portal`,
-              icons: [{src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}],
-            },
-            {
-              name: 'ECZ Quizzes',
-              short_name: 'Quizzes',
-              description: 'Practice ECZ past-paper quizzes offline',
-              url: `${base}?view=quizzes`,
-              icons: [{src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}],
-            },
-          ],
-          icons: [
-            {
-              src: `${base}pwa-192x192.png`,
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: `${base}pwa-512x512.png`,
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: `${base}pwa-maskable-512x512.png`,
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
+        includeAssets: ['kt-mark.png', 'kingsbridge-logo.png', 'apple-touch-icon.png', 'manifest.webmanifest', 'school-manifest.json'],
+        manifest: false,
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
