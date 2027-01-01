@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Building2,
   Check,
+  Copy,
   LogOut,
   Plus,
   RefreshCw,
@@ -76,6 +77,19 @@ export function SchoolReportsView({
   const [reportStudent, setReportStudent] = useState<Student | null>(null);
   const [reportRankInfo, setReportRankInfo] = useState<ReportCardRankInfo | undefined>(undefined);
   const [reportGradesOverride, setReportGradesOverride] = useState<Assessment[] | undefined>(undefined);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleCopySchoolLink = async () => {
+    const url = `${window.location.origin}${window.location.pathname}?view=school&name=${encodeURIComponent(school.name)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      notify('School login link copied! Send this link so they open ONLY their Report Cards page.');
+      window.setTimeout(() => setCopiedLink(false), 3000);
+    } catch {
+      notify(`Share this link: ${url}`);
+    }
+  };
 
   useBackHandler(showAddLearner, () => setShowAddLearner(false));
   useBackHandler(showManageLearners, () => setShowManageLearners(false));
@@ -261,6 +275,18 @@ export function SchoolReportsView({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopySchoolLink}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border border-kb-border bg-kb-canvas text-kb-ink rounded-md hover:bg-kb-subtle cursor-pointer"
+            >
+              {copiedLink ? (
+                <Check className="w-3.5 h-3.5 text-kb-emerald-text" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-kb-brass-text" />
+              )}
+              {copiedLink ? 'Link Copied' : 'Copy School Link'}
+            </button>
             <button
               type="button"
               onClick={() => {

@@ -30,6 +30,7 @@ import {PortalView} from './components/PortalView';
 import {LiveClassroomView} from './components/LiveClassroomView';
 import {QuizzesView} from './components/QuizzesView';
 import {SchoolReportsView} from './components/SchoolReportsView';
+import {SchoolSignInView} from './components/SchoolSignInView';
 import {AddSchoolModal} from './components/AddSchoolModal';
 import {OfflineBanner} from './components/PWAInstallButton';
 import {SignInModal} from './components/SignInModal';
@@ -141,6 +142,23 @@ function clearUidCaches(uid: string | null): void {
   }
 }
 
+function isSchoolOnlyUrl(): boolean {
+  try {
+    const reqView = new URLSearchParams(window.location.search).get('view');
+    return reqView === 'school' || reqView === 'reports';
+  } catch {
+    return false;
+  }
+}
+
+function readSchoolNameHint(): string {
+  try {
+    return (new URLSearchParams(window.location.search).get('name') || '').trim().slice(0, 120);
+  } catch {
+    return '';
+  }
+}
+
 function readInitialView(): AppView {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -148,9 +166,10 @@ function readInitialView(): AppView {
     const rawRoom = (params.get('room') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
     if (reqView === 'live' && rawRoom) return 'classroom';
     if (reqView === 'quizzes') return 'quizzes';
+    if (reqView === 'school' || reqView === 'reports') return 'school';
     if (reqView === 'portal') return 'portal';
     const saved = window.sessionStorage.getItem(LAST_VIEW_KEY);
-    if (saved === 'portal' || saved === 'quizzes') return saved;
+    if (saved === 'portal' || saved === 'quizzes' || saved === 'school') return saved;
   } catch {
     // Ignore storage/URL parsing errors.
   }
@@ -222,6 +241,8 @@ export default function App() {
   const [classroomStageMode, setClassroomStageMode] = useState<'whiteboard' | 'video'>('whiteboard');
   const [portalTab, setPortalTab] = useState<PortalTab>(() => readInitialPortalTab());
   const pendingLiveLinkRef = useRef<{roomId: string; subject: string; title: string} | null>(null);
+  const schoolLinkModeRef = useRef<boolean>(isSchoolOnlyUrl());
+  const schoolNameHint = readSchoolNameHint();
   const historyDepthRef = useRef(0);
   const profileRef = useRef<UserProfile | null>(null);
   profileRef.current = profile;
@@ -395,11 +416,21 @@ export default function App() {
 
       // Route dedicated school accounts directly to ONLY their Report Cards page.
       if (!staffFlag && schoolList.length > 0 && !pendingLiveLinkRef.current) {
+        schoolLinkModeRef.current = true;
         setActiveSchool((prev) =>
           prev && schoolList.some((s) => s.id === prev.id)
             ? schoolList.find((s) => s.id === prev.id) || schoolList[0]
             : schoolList[0],
         );
+        navigateView('school', {replace: true});
+        return;
+      }
+
+      // If someone opened the standalone ?view=school link directly, stay on the school view.
+      if (schoolLinkModeRef.current && !pendingLiveLinkRef.current) {
+        if (schoolList.length === 1) {
+          setActiveSchool(schoolList[0]);
+        }
         navigateView('school', {replace: true});
         return;
       }
@@ -579,7 +610,10 @@ export default function App() {
         setMyPermissions([]);
         setSchools([]);
         setActiveSchool(null);
-        setView((prev) => (prev === 'portal' || prev === 'school' ? 'public' : prev));
+        setView((prev) => {
+          if (schoolLinkModeRef.current) return 'school';
+          return prev === 'portal' || prev === 'school' ? 'public' : prev;
+        });
       }
       setAuthReady(true);
     });
@@ -596,7 +630,9 @@ export default function App() {
     forceFreshProfileRef.current = true;
     try {
       await signInWithPopup(auth, googleProvider);
-      if (!pendingLiveLinkRef.current) navigateView('portal', {tab: 'overview'});
+      if (!pendingLiveLinkRef.current && !schoolLinkModeRef.current) {
+        navigateView('portal', {tab: 'overview'});
+      }
     } catch (err) {
       forceFreshProfileRef.current = false;
       throw err;
@@ -608,7 +644,9 @@ export default function App() {
     forceFreshProfileRef.current = true;
     try {
       await signInWithEmail(email, password);
-      if (!pendingLiveLinkRef.current) navigateView('portal', {tab: 'overview'});
+      if (!pendingLiveLinkRef.current && !schoolLinkModeRef.current) {
+        navigateView('portal', {tab: 'overview'});
+      }
     } catch (err) {
       forceFreshProfileRef.current = false;
       throw err;
@@ -621,6 +659,7 @@ export default function App() {
 
   const handleSignOut = async () => {
     const uid = lastAuthUidRef.current || auth.currentUser?.uid || null;
+    const stayOnSchoolPage = schoolLinkModeRef.current && !isAdmin;
     clearUidCaches(uid);
     clearSessionView();
     forceFreshProfileRef.current = false;
@@ -629,6 +668,16 @@ export default function App() {
     setActiveSchool(null);
     setSchools([]);
     setPortalTab('overview');
+    if (stayOnSchoolPage || (schoolLinkModeRef.current && isSchoolOnlyUrl())) {
+      setView('school');
+      window.history.replaceState(
+        {kbView: 'school'} satisfies KbHistoryState,
+        '',
+        `${window.location.pathname}?view=school`,
+      );
+      return;
+    }
+    schoolLinkModeRef.current = false;
     navigateView('public', {replace: true});
   };
 
@@ -799,8 +848,28 @@ export default function App() {
             setActiveSchool(null);
             handleBackNavigation('portal');
           }}
-          onBack={isAdmin ? () => handleBackNavigation('portal') : undefined}
+          onBack={
+            isAdmin
+              ? () => {
+                  schoolLinkModeRef.current = false;
+                  handleBackNavigation('portal');
+                }
+              : undefined
+          }
           onSignOut={handleSignOut}
+        />
+      ) : view === 'school' ? (
+        <SchoolSignInView
+          schoolNameHint={schoolNameHint || undefined}
+          loading={Boolean(profile) && (portalLoading || !authReady)}
+          signedInEmail={profile?.email}
+          errorMessage={authError || undefined}
+          availableSchools={schools}
+          onSelectSchool={(sch) => setActiveSchool(sch)}
+          onGoogleSignIn={handleGoogleSignIn}
+          onEmailSignIn={handleEmailSignIn}
+          onResetPassword={handleResetPassword}
+          onSignOut={profile ? handleSignOut : undefined}
         />
       ) : view === 'portal' && profile ? (
         <PortalView
