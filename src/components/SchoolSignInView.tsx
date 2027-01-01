@@ -1,6 +1,8 @@
 import React, {useState} from 'react';
 import {Building2, Eye, EyeOff, LogOut, Mail, Lock} from 'lucide-react';
 import {ThemeToggle} from './ThemeToggle';
+import {PWAInstallButton} from './PWAInstallButton';
+import {buildSchoolAppUrl} from '../lib/schoolMode';
 import type {SchoolRecord} from '../types';
 
 interface SchoolSignInViewProps {
@@ -92,7 +94,16 @@ export function SchoolSignInView({
 
   return (
     <div className="min-h-screen bg-kb-canvas text-kb-ink flex flex-col">
-      <header className="flex items-center justify-end px-4 sm:px-6 h-14">
+      <header className="flex items-center justify-end gap-2 px-4 sm:px-6 h-14">
+        <PWAInstallButton
+          compact
+          label="Install App"
+          shareUrlOverride={typeof window !== 'undefined' ? buildSchoolAppUrl(schoolNameHint) : undefined}
+          modalTitle={`Install ${schoolNameHint || 'School Report Cards'}`}
+          modalSubtitle="Opens straight to your Report Cards portal on your phone or computer."
+          appShortName={schoolNameHint || 'Report Cards'}
+          whatsappText={`Open and install ${schoolNameHint || 'School Report Cards'}:\n${typeof window !== 'undefined' ? buildSchoolAppUrl(schoolNameHint) : ''}\n\nTap the browser menu and choose "Install app" or "Add to Home Screen".`}
+        />
         <ThemeToggle />
       </header>
 

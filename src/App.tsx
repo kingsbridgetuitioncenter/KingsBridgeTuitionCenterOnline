@@ -24,6 +24,12 @@ import {
 import type {QuizSet} from './lib/eczQuizzes';
 import {PREVIEW_RESOURCES, PREVIEW_SESSION, PUBLIC_COURSES_FALLBACK, canLearnerAttendSession} from './lib/catalog';
 import {consumeBackPop} from './lib/backStack';
+import {
+  applySchoolModeDocumentMeta,
+  clearStoredSchoolMode,
+  readStoredSchoolMode,
+  saveStoredSchoolMode,
+} from './lib/schoolMode';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {PublicView} from './components/PublicView';
 import {PortalView} from './components/PortalView';
@@ -153,7 +159,9 @@ function isSchoolOnlyUrl(): boolean {
 
 function readSchoolNameHint(): string {
   try {
-    return (new URLSearchParams(window.location.search).get('name') || '').trim().slice(0, 120);
+    const fromUrl = (new URLSearchParams(window.location.search).get('name') || '').trim().slice(0, 120);
+    if (fromUrl) return fromUrl;
+    return readStoredSchoolMode()?.schoolName || '';
   } catch {
     return '';
   }
@@ -170,6 +178,7 @@ function readInitialView(): AppView {
     if (reqView === 'portal') return 'portal';
     const saved = window.sessionStorage.getItem(LAST_VIEW_KEY);
     if (saved === 'portal' || saved === 'quizzes' || saved === 'school') return saved;
+    if (readStoredSchoolMode()?.active) return 'school';
   } catch {
     // Ignore storage/URL parsing errors.
   }
@@ -241,11 +250,13 @@ export default function App() {
   const [classroomStageMode, setClassroomStageMode] = useState<'whiteboard' | 'video'>('whiteboard');
   const [portalTab, setPortalTab] = useState<PortalTab>(() => readInitialPortalTab());
   const pendingLiveLinkRef = useRef<{roomId: string; subject: string; title: string} | null>(null);
-  const schoolLinkModeRef = useRef<boolean>(isSchoolOnlyUrl());
+  const schoolLinkModeRef = useRef<boolean>(isSchoolOnlyUrl() || Boolean(readStoredSchoolMode()?.active));
   const schoolNameHint = readSchoolNameHint();
   const historyDepthRef = useRef(0);
   const profileRef = useRef<UserProfile | null>(null);
   profileRef.current = profile;
+  const activeSchoolRef = useRef<SchoolRecord | null>(null);
+  activeSchoolRef.current = activeSchool;
   const lastAuthUidRef = useRef<string | null>(null);
   const forceFreshProfileRef = useRef(false);
   const publicTutorsLenRef = useRef(0);
@@ -341,6 +352,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const currentSchoolName = activeSchool?.name || schoolNameHint;
+    applySchoolModeDocumentMeta(view === 'school', currentSchoolName);
+  }, [view, activeSchool?.name, schoolNameHint]);
+
+  useEffect(() => {
+    if (isSchoolOnlyUrl()) {
+      const urlName = (new URLSearchParams(window.location.search).get('name') || '').trim().slice(0, 120);
+      saveStoredSchoolMode(urlName || undefined);
+    }
     void testConnection();
     void fetchPublicCourses().then((remote) => {
       if (remote.length > 0) setPublicCourses(remote);
@@ -416,14 +436,22 @@ export default function App() {
 
       // Route dedicated school accounts directly to ONLY their Report Cards page.
       if (!staffFlag && schoolList.length > 0 && !pendingLiveLinkRef.current) {
+        const currentSchool = activeSchoolRef.current;
+        const picked =
+          currentSchool && schoolList.some((s) => s.id === currentSchool.id)
+            ? schoolList.find((s) => s.id === currentSchool.id) || schoolList[0]
+            : schoolList[0];
         schoolLinkModeRef.current = true;
-        setActiveSchool((prev) =>
-          prev && schoolList.some((s) => s.id === prev.id)
-            ? schoolList.find((s) => s.id === prev.id) || schoolList[0]
-            : schoolList[0],
-        );
+        saveStoredSchoolMode(picked.name);
+        setActiveSchool(picked);
         navigateView('school', {replace: true});
         return;
+      }
+
+      // Clear stale school mode if a KingsBridge staff/admin opens the main site directly.
+      if (staffFlag && !isSchoolOnlyUrl() && schoolLinkModeRef.current) {
+        schoolLinkModeRef.current = false;
+        clearStoredSchoolMode();
       }
 
       // If someone opened the standalone ?view=school link directly, stay on the school view.
@@ -660,6 +688,7 @@ export default function App() {
   const handleSignOut = async () => {
     const uid = lastAuthUidRef.current || auth.currentUser?.uid || null;
     const stayOnSchoolPage = schoolLinkModeRef.current && !isAdmin;
+    const rememberedName = activeSchool?.name || schoolNameHint;
     clearUidCaches(uid);
     clearSessionView();
     forceFreshProfileRef.current = false;
@@ -669,15 +698,20 @@ export default function App() {
     setSchools([]);
     setPortalTab('overview');
     if (stayOnSchoolPage || (schoolLinkModeRef.current && isSchoolOnlyUrl())) {
+      saveStoredSchoolMode(rememberedName || undefined);
       setView('school');
+      const query = rememberedName
+        ? `?view=school&name=${encodeURIComponent(rememberedName)}`
+        : '?view=school';
       window.history.replaceState(
         {kbView: 'school'} satisfies KbHistoryState,
         '',
-        `${window.location.pathname}?view=school`,
+        `${window.location.pathname}${query}`,
       );
       return;
     }
     schoolLinkModeRef.current = false;
+    clearStoredSchoolMode();
     navigateView('public', {replace: true});
   };
 
@@ -829,6 +863,7 @@ export default function App() {
           currentUserId={profile.uid}
           onSchoolUpdated={(updated) => {
             setActiveSchool(updated);
+            if (!isAdmin) saveStoredSchoolMode(updated.name);
             setSchools((prev) => {
               const next = prev.map((s) => (s.id === updated.id ? updated : s));
               const cacheKey = `${PORTAL_CACHE_PREFIX}${profile.uid}`;
@@ -846,12 +881,14 @@ export default function App() {
               return next;
             });
             setActiveSchool(null);
+            clearStoredSchoolMode();
             handleBackNavigation('portal');
           }}
           onBack={
             isAdmin
               ? () => {
                   schoolLinkModeRef.current = false;
+                  clearStoredSchoolMode();
                   handleBackNavigation('portal');
                 }
               : undefined

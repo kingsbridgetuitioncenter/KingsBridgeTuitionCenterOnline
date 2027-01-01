@@ -14,7 +14,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['kt-mark.png', 'kingsbridge-logo.png', 'apple-touch-icon.png'],
+        includeAssets: ['kt-mark.png', 'kingsbridge-logo.png', 'apple-touch-icon.png', 'school-manifest.json'],
         manifest: {
           id: base,
           name: 'KingsBridge Tuition Center',

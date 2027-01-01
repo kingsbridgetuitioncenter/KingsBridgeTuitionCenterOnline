@@ -31,6 +31,8 @@ import {AddSchoolModal} from './AddSchoolModal';
 import {ClassReportCardsPanel} from './ClassReportCardsPanel';
 import {ReportCardModal} from './ReportCardModal';
 import {ThemeToggle} from './ThemeToggle';
+import {PWAInstallButton} from './PWAInstallButton';
+import {buildSchoolAppUrl} from '../lib/schoolMode';
 import type {Assessment, SchoolBranding, SchoolRecord, Student} from '../types';
 
 interface SchoolReportsViewProps {
@@ -80,7 +82,7 @@ export function SchoolReportsView({
   const [copiedLink, setCopiedLink] = useState(false);
 
   const handleCopySchoolLink = async () => {
-    const url = `${window.location.origin}${window.location.pathname}?view=school&name=${encodeURIComponent(school.name)}`;
+    const url = buildSchoolAppUrl(school.name);
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
@@ -233,6 +235,15 @@ export function SchoolReportsView({
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
+            <PWAInstallButton
+              compact
+              label="Install"
+              shareUrlOverride={buildSchoolAppUrl(school.name)}
+              modalTitle={`Install ${school.name} Report Cards`}
+              modalSubtitle="Opens straight to your Report Cards portal on your phone or computer."
+              appShortName={school.name}
+              whatsappText={`Open and install ${school.name} Report Cards:\n${buildSchoolAppUrl(school.name)}\n\nTap the browser menu and choose "Install app" or "Add to Home Screen".`}
+            />
             <ThemeToggle />
             <button
               type="button"

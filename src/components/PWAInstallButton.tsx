@@ -82,6 +82,11 @@ interface PWAInstallButtonProps {
   alwaysShow?: boolean;
   fullWidth?: boolean;
   label?: string;
+  shareUrlOverride?: string;
+  modalTitle?: string;
+  modalSubtitle?: string;
+  appShortName?: string;
+  whatsappText?: string;
 }
 
 export const LIVE_APP_URL = 'https://kingsbridgetuitioncenter.github.io/KingsBridgeTuitionCenterOnline/';
@@ -91,6 +96,11 @@ export function PWAInstallButton({
   alwaysShow = false,
   fullWidth = false,
   label = 'Install App',
+  shareUrlOverride,
+  modalTitle = 'Install KingsBridge Mobile App',
+  modalSubtitle = 'Links live to the website — same students, classes, grades & MoMo payments.',
+  appShortName = 'KingsBridge',
+  whatsappText,
 }: PWAInstallButtonProps) {
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
@@ -100,12 +110,14 @@ export function PWAInstallButton({
   if (!isInstallable && !isIOS && !alwaysShow) return null;
 
   const shareUrl =
-    typeof window !== 'undefined' && window.location.hostname.includes('github.io')
+    shareUrlOverride ||
+    (typeof window !== 'undefined' && window.location.hostname.includes('github.io')
       ? `${window.location.origin}${window.location.pathname}`
-      : LIVE_APP_URL;
+      : LIVE_APP_URL);
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
-    `Install the KingsBridge Tuition Center App on your phone (Android or iPhone)!\nOpen: ${shareUrl}\n\nTap the browser menu and choose "Install app" or "Add to Home Screen" for live classes, whiteboard, grades & MoMo fees.`,
+    whatsappText ||
+      `Install the KingsBridge Tuition Center App on your phone (Android or iPhone)!\nOpen: ${shareUrl}\n\nTap the browser menu and choose "Install app" or "Add to Home Screen" for live classes, whiteboard, grades & MoMo fees.`,
   )}`;
 
   const handleClick = () => {
@@ -145,10 +157,10 @@ export function PWAInstallButton({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-serif text-lg font-semibold text-kb-ink">
-                  Install KingsBridge Mobile App
+                  {modalTitle}
                 </h3>
                 <p className="text-xs text-kb-muted mt-0.5">
-                  Links live to the website — same students, classes, grades &amp; MoMo payments.
+                  {modalSubtitle}
                 </p>
               </div>
               <button
@@ -167,7 +179,7 @@ export function PWAInstallButton({
                 <ol className="text-sm text-kb-muted space-y-1.5 list-decimal list-inside leading-relaxed">
                   <li>Tap the <strong className="text-kb-ink">Share</strong> button at the bottom of Safari.</li>
                   <li>Scroll down and tap <strong className="text-kb-ink">Add to Home Screen</strong>.</li>
-                  <li>Tap <strong className="text-kb-ink">Add</strong> to open KingsBridge like an app.</li>
+                  <li>Tap <strong className="text-kb-ink">Add</strong> to open {appShortName} like an app.</li>
                 </ol>
               </div>
             ) : (
