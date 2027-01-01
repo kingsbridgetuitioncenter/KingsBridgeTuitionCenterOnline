@@ -12,10 +12,12 @@ import {
   Hand,
   Highlighter,
   LogOut,
+  Maximize2,
   MessageSquare,
   MessageSquarePlus,
   Mic,
   MicOff,
+  Minimize2,
   Minus,
   Move,
   PenTool,
@@ -175,8 +177,10 @@ export function LiveClassroomView({
   const [pdfPageInput, setPdfPageInput] = useState('1');
   const [localPdfMeta, setLocalPdfMeta] = useState<{title: string; totalPages: number} | null>(null);
   const [boardInteraction, setBoardInteraction] = useState<'draw' | 'scroll'>('draw');
+  const [boardFocused, setBoardFocused] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const whiteboardWrapRef = useRef<HTMLDivElement | null>(null);
   const pdfScrollRef = useRef<HTMLDivElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const localPdfDocRef = useRef<LoadedPdfDocument | null>(null);
@@ -561,7 +565,52 @@ export function LiveClassroomView({
       window.removeEventListener('resize', onResize);
       observer?.disconnect();
     };
-  }, [renderCanvas, stageMode, boardPage, pdfZoom]);
+  }, [renderCanvas, stageMode, boardPage, pdfZoom, boardFocused]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setBoardFocused(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && boardFocused && !document.fullscreenElement) {
+        setBoardFocused(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [boardFocused]);
+
+  useEffect(() => {
+    if (stageMode !== 'whiteboard' && boardFocused) {
+      setBoardFocused(false);
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    }
+  }, [stageMode, boardFocused]);
+
+  const toggleBoardFocus = () => {
+    if (!boardFocused) {
+      setBoardFocused(true);
+      const el = whiteboardWrapRef.current;
+      if (el && typeof el.requestFullscreen === 'function') {
+        void el.requestFullscreen().catch(() => {
+          // Graceful fallback: full-viewport CSS expansion stays active (e.g. iOS Safari / iframes).
+        });
+      }
+    } else {
+      setBoardFocused(false);
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        void document.exitFullscreen().catch(() => {});
+      }
+    }
+  };
 
   const getNormalizedPoint = (e: React.PointerEvent<HTMLCanvasElement>): StrokePoint => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -1316,7 +1365,16 @@ export function LiveClassroomView({
       <div className="flex-1 grid lg:grid-cols-12 min-h-[calc(100vh-3.5rem)]">
         {/* Stage (Whiteboard + persistent Video kept mounted so voice NEVER cuts out) */}
         <section className="lg:col-span-8 xl:col-span-9 flex flex-col border-b lg:border-b-0 lg:border-r border-kb-border">
-          <div className={stageMode === 'whiteboard' ? 'flex-1 flex flex-col' : 'hidden'}>
+          <div
+            ref={whiteboardWrapRef}
+            className={
+              stageMode === 'whiteboard'
+                ? boardFocused
+                  ? 'fixed inset-0 z-50 bg-kb-canvas flex flex-col overflow-hidden'
+                  : 'flex-1 flex flex-col'
+                : 'hidden'
+            }
+          >
               {/* Live Voice Status Strip above Whiteboard */}
               {session.meetingProvider === 'Jitsi Built-In' && (
                 videoCallState.inCall ? (
@@ -1535,6 +1593,23 @@ export function LiveClassroomView({
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={toggleBoardFocus}
+                        title={boardFocused ? 'Exit Full Screen' : 'Full Screen Whiteboard'}
+                        aria-label={boardFocused ? 'Exit full screen whiteboard' : 'Full screen whiteboard'}
+                        aria-pressed={boardFocused}
+                        className={`inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                          boardFocused
+                            ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
+                            : 'text-kb-ink border-kb-border bg-kb-surface hover:bg-kb-subtle'
+                        }`}
+                      >
+                        {boardFocused ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                        <span className={boardFocused ? 'inline' : 'hidden sm:inline'}>
+                          {boardFocused ? 'Exit' : 'Full Screen'}
+                        </span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1543,15 +1618,32 @@ export function LiveClassroomView({
                   <span className="text-xs font-medium text-kb-muted">
                     View Only — Only your tutor can write on the whiteboard. Use Chat, Comments, or Raise Hand to participate.
                   </span>
-                  <button
-                    type="button"
-                    title="Export PNG"
-                    onClick={handleExportPng}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-kb-ink border border-kb-border rounded hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Export PNG
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      title="Export PNG"
+                      onClick={handleExportPng}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-kb-ink border border-kb-border rounded hover:bg-kb-subtle cursor-pointer whitespace-nowrap"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export PNG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleBoardFocus}
+                      title={boardFocused ? 'Exit Full Screen' : 'Full Screen Whiteboard'}
+                      aria-label={boardFocused ? 'Exit full screen whiteboard' : 'Full screen whiteboard'}
+                      aria-pressed={boardFocused}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold border rounded transition-colors cursor-pointer whitespace-nowrap ${
+                        boardFocused
+                          ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
+                          : 'text-kb-ink border-kb-border bg-kb-surface hover:bg-kb-subtle'
+                      }`}
+                    >
+                      {boardFocused ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                      {boardFocused ? 'Exit Full Screen' : 'Full Screen'}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1721,14 +1813,16 @@ export function LiveClassroomView({
               {boardPage ? (
                 <div
                   ref={pdfScrollRef}
-                  className={`relative flex-1 min-h-[380px] max-h-[70vh] sm:max-h-[calc(100vh-12rem)] overflow-auto bg-[#E8EBE6] p-2 sm:p-4 select-none touch-auto ${
+                  className={`relative flex-1 ${
+                    boardFocused ? 'min-h-0' : 'min-h-[380px] max-h-[70vh] sm:max-h-[calc(100vh-12rem)]'
+                  } overflow-auto bg-[#E8EBE6] p-2 sm:p-4 select-none touch-auto ${
                     canWriteBoard && boardInteraction === 'scroll' ? 'cursor-grab active:cursor-grabbing' : ''
                   }`}
                 >
                   <div
                     className="relative mx-auto bg-white shadow-sm border border-kb-border-strong"
                     style={{
-                      width: `${Math.min(1800, Math.round(780 * pdfZoom))}px`,
+                      width: `${Math.min(2000, Math.round((boardFocused ? 1120 : 780) * pdfZoom))}px`,
                       maxWidth: pdfZoom <= 1 ? '100%' : 'none',
                       aspectRatio: `${boardPage.width} / ${boardPage.height}`,
                     }}
@@ -1806,7 +1900,7 @@ export function LiveClassroomView({
                   </div>
                 </div>
               ) : (
-                <div className="relative flex-1 min-h-[420px] overflow-hidden select-none">
+                <div className={`relative flex-1 ${boardFocused ? 'min-h-0' : 'min-h-[420px]'} overflow-hidden select-none`}>
                   <canvas
                     ref={canvasRef}
                     onPointerDown={handlePointerDown}
