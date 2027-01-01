@@ -7,6 +7,7 @@ import type {
   Course,
   Invoice,
   PaymentReceipt,
+  SchoolBranding,
   Student,
 } from '../types';
 
@@ -31,9 +32,18 @@ function todayStamp(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function drawBrandHeader(doc: jsPDF, title: string, subtitle?: string): number {
+function drawBrandHeader(
+  doc: jsPDF,
+  title: string,
+  subtitle?: string,
+  branding?: SchoolBranding,
+): number {
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 14;
+  const orgName = branding?.name?.trim() || 'KingsBridge Tuition Center';
+  const orgMeta = branding
+    ? [branding.location, branding.phone, branding.motto].filter(Boolean).join('  ·  ')
+    : `Monze, Southern Province, Zambia  ·  ${CENTER_CONTACT.phoneDisplay}  ·  ${CENTER_CONTACT.email}`;
 
   doc.setFillColor(...BRAND_GREEN);
   doc.rect(0, 0, pageWidth, 4, 'F');
@@ -41,16 +51,14 @@ function drawBrandHeader(doc: jsPDF, title: string, subtitle?: string): number {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
   doc.setTextColor(...TEXT_DARK);
-  doc.text('KingsBridge Tuition Center', margin, 16);
+  doc.text(orgName, margin, 16);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_MUTED);
-  doc.text(
-    `Monze, Southern Province, Zambia  ·  ${CENTER_CONTACT.phoneDisplay}  ·  ${CENTER_CONTACT.email}`,
-    margin,
-    21,
-  );
+  if (orgMeta) {
+    doc.text(orgMeta, margin, 21);
+  }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
@@ -80,10 +88,13 @@ function drawBrandHeader(doc: jsPDF, title: string, subtitle?: string): number {
   return y + 6;
 }
 
-function applyPageFooters(doc: jsPDF) {
+function applyPageFooters(doc: jsPDF, branding?: SchoolBranding) {
   const totalPages = doc.getNumberOfPages();
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
+  const footerLabel = branding?.name?.trim()
+    ? `${branding.name.trim()} — Official Report Export`
+    : 'KingsBridge Tuition Center — Official Portal Export';
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
     doc.setFont('helvetica', 'normal');
@@ -92,7 +103,7 @@ function applyPageFooters(doc: jsPDF) {
     doc.setDrawColor(...BORDER_LIGHT);
     doc.setLineWidth(0.2);
     doc.line(14, pageHeight - 12, pageWidth - 14, pageHeight - 12);
-    doc.text('KingsBridge Tuition Center — Official Portal Export', 14, pageHeight - 7.5);
+    doc.text(footerLabel, 14, pageHeight - 7.5);
     doc.text(`Page ${i} of ${totalPages}`, pageWidth - 14, pageHeight - 7.5, {align: 'right'});
   }
 }
@@ -111,6 +122,7 @@ function exportTablePdf(options: {
   columns: TableColumn[];
   rows: string[][];
   summaryLines?: string[];
+  branding?: SchoolBranding;
 }): void {
   const doc = new jsPDF({
     orientation: options.orientation || 'landscape',
@@ -124,7 +136,7 @@ function exportTablePdf(options: {
   const totalWeight = options.columns.reduce((sum, c) => sum + c.weight, 0);
   const colWidths = options.columns.map((c) => (c.weight / totalWeight) * usableWidth);
 
-  let y = drawBrandHeader(doc, options.title, options.subtitle);
+  let y = drawBrandHeader(doc, options.title, options.subtitle, options.branding);
 
   if (options.summaryLines && options.summaryLines.length > 0) {
     doc.setFillColor(...ROW_ALT);
@@ -177,7 +189,7 @@ function exportTablePdf(options: {
 
       if (y + rowHeight > pageHeight - 18) {
         doc.addPage();
-        y = drawBrandHeader(doc, `${options.title} (continued)`);
+        y = drawBrandHeader(doc, `${options.title} (continued)`, undefined, options.branding);
         drawHeaderRow();
       }
 
@@ -202,7 +214,7 @@ function exportTablePdf(options: {
     });
   }
 
-  applyPageFooters(doc);
+  applyPageFooters(doc, options.branding);
   doc.save(options.filename);
 }
 
@@ -427,6 +439,7 @@ export interface ReportCardRankInfo {
   totalRanked: number;
   termLabel?: string;
   filterLabel?: string;
+  branding?: SchoolBranding;
 }
 
 function renderReportCardPage(
@@ -458,10 +471,11 @@ function renderReportCardPage(
       : null;
 
   const termLabel = (rankInfo?.termLabel || '').trim();
+  const branding = rankInfo?.branding;
   const subtitle = [
     termLabel,
     `Level: ${student.gradeLevel}`,
-    `Program: ${student.primaryCourse}`,
+    !branding ? `Program: ${student.primaryCourse}` : '',
     rankInfo?.filterLabel || '',
   ]
     .filter(Boolean)
@@ -471,12 +485,15 @@ function renderReportCardPage(
     doc,
     `Official ${termLabel || 'Term'} Report Card — ${student.fullName}`,
     subtitle,
+    branding,
   );
 
   const summaryLines = [
     `Learner: ${student.fullName}  |  Level: ${student.gradeLevel}${termLabel ? `  |  Term: ${termLabel}` : ''}`,
-    `Average Score: ${averagePct !== null ? `${averagePct}%` : 'Pending'}  |  Class Position: ${formatRankLabel(rankInfo?.position, rankInfo?.totalRanked)}  |  Attendance: ${student.attendanceRate}%${studentAtt.length > 0 ? ` (${presentCount}/${studentAtt.length})` : ''}`,
-    `General Comment: ${student.notes || 'Consistent attendance and participation encouraged ahead of ECZ examinations.'}`,
+    branding
+      ? `Average Score: ${averagePct !== null ? `${averagePct}%` : 'Pending'}  |  Class Position: ${formatRankLabel(rankInfo?.position, rankInfo?.totalRanked)}`
+      : `Average Score: ${averagePct !== null ? `${averagePct}%` : 'Pending'}  |  Class Position: ${formatRankLabel(rankInfo?.position, rankInfo?.totalRanked)}  |  Attendance: ${student.attendanceRate}%${studentAtt.length > 0 ? ` (${presentCount}/${studentAtt.length})` : ''}`,
+    `General Comment: ${student.notes || 'Consistent effort and participation encouraged ahead of examinations.'}`,
   ];
 
   doc.setFillColor(...ROW_ALT);
@@ -547,7 +564,7 @@ function renderReportCardPage(
 
       if (y + rowHeight > pageHeight - 36) {
         doc.addPage();
-        y = drawBrandHeader(doc, `Report Card — ${student.fullName} (continued)`);
+        y = drawBrandHeader(doc, `Report Card — ${student.fullName} (continued)`, undefined, branding);
         drawHeaderRow();
       }
 
@@ -580,12 +597,15 @@ function renderReportCardPage(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_DARK);
-  doc.text('Mr. Lovewell Moonze', margin, sigY + 4.5);
+  doc.text(branding?.headTeacher?.trim() || 'Mr. Lovewell Moonze', margin, sigY + 4.5);
   doc.text('Class Tutor / Examiner', pageWidth - margin - 72, sigY + 4.5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(...TEXT_MUTED);
-  doc.text(`Director · ${CENTER_CONTACT.phoneDisplay} · Monze, Zambia`, margin, sigY + 8.5);
+  const sigSub = branding
+    ? [branding.location, branding.phone].filter(Boolean).join(' · ') || 'Head Teacher / Director'
+    : `Director · ${CENTER_CONTACT.phoneDisplay} · Monze, Zambia`;
+  doc.text(sigSub, margin, sigY + 8.5);
   doc.text('Date: ______________________', pageWidth - margin - 72, sigY + 8.5);
 }
 
@@ -600,8 +620,9 @@ export function downloadReportCardPdf(
     (a) => a.studentId === student.id || a.studentName === student.fullName,
   );
   renderReportCardPage(doc, student, studentGrades, attendance, rankInfo);
-  applyPageFooters(doc);
-  doc.save(`kingsbridge-report-${slugifyFilename(student.fullName)}-${todayStamp()}.pdf`);
+  applyPageFooters(doc, rankInfo?.branding);
+  const filePrefix = slugifyFilename(rankInfo?.branding?.name || 'kingsbridge');
+  doc.save(`${filePrefix}-report-${slugifyFilename(student.fullName)}-${todayStamp()}.pdf`);
 }
 
 export interface BulkReportCardItem {
@@ -614,7 +635,7 @@ export interface BulkReportCardItem {
 export function downloadAllReportCardsPdf(
   items: BulkReportCardItem[],
   attendance: AttendanceRecord[],
-  opts?: {termLabel?: string; filterLabel?: string; titleSuffix?: string},
+  opts?: {termLabel?: string; filterLabel?: string; titleSuffix?: string; branding?: SchoolBranding},
 ): void {
   if (items.length === 0) return;
   const doc = new jsPDF({orientation: 'portrait', unit: 'mm', format: 'a4'});
@@ -625,11 +646,13 @@ export function downloadAllReportCardsPdf(
       totalRanked: item.totalRanked,
       termLabel: opts?.termLabel,
       filterLabel: opts?.filterLabel,
+      branding: opts?.branding,
     });
   });
-  applyPageFooters(doc);
+  applyPageFooters(doc, opts?.branding);
+  const filePrefix = slugifyFilename(opts?.branding?.name || 'kingsbridge');
   const suffix = slugifyFilename(opts?.titleSuffix || 'all-learners');
-  doc.save(`kingsbridge-all-report-cards-${suffix}-${todayStamp()}.pdf`);
+  doc.save(`${filePrefix}-all-report-cards-${suffix}-${todayStamp()}.pdf`);
 }
 
 export function downloadClassRankingPdf(
@@ -643,7 +666,7 @@ export function downloadClassRankingPdf(
     position: number | null;
     totalRanked: number;
   }>,
-  opts?: {filterLabel?: string},
+  opts?: {filterLabel?: string; branding?: SchoolBranding},
 ): void {
   const rankedItems = items.filter((i) => i.averagePct !== null);
   const classAvg =
@@ -652,12 +675,14 @@ export function downloadClassRankingPdf(
           (rankedItems.reduce((sum, i) => sum + (i.averagePct || 0), 0) / rankedItems.length) * 10,
         ) / 10
       : null;
+  const filePrefix = slugifyFilename(opts?.branding?.name || 'kingsbridge');
 
   exportTablePdf({
     title: 'Class Ranking & Merit List',
     subtitle: opts?.filterLabel || 'Ranked by average percentage across recorded assessments.',
-    filename: `kingsbridge-class-ranking-${slugifyFilename(opts?.filterLabel || 'all')}-${todayStamp()}.pdf`,
+    filename: `${filePrefix}-class-ranking-${slugifyFilename(opts?.filterLabel || 'all')}-${todayStamp()}.pdf`,
     orientation: 'portrait',
+    branding: opts?.branding,
     summaryLines: [
       `Learners shown: ${items.length}  |  Ranked: ${rankedItems.length}${classAvg !== null ? `  |  Class Average: ${classAvg}%` : ''}`,
     ],

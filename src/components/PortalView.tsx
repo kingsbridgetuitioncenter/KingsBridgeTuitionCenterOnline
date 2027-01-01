@@ -129,6 +129,7 @@ import type {
   QuizAttempt,
   ResourceItem,
   ResourceKind,
+  SchoolRecord,
   SessionStatus,
   StaffPermissionId,
   Student,
@@ -202,6 +203,9 @@ interface PortalViewProps {
   tutorInvites: TutorInvite[];
   adminInvites: AdminInvite[];
   publicTutors: PublicTutor[];
+  schools?: SchoolRecord[];
+  onAddSchool?: () => void;
+  onOpenSchool?: (school: SchoolRecord) => void;
   myAssignedSubjects: string[];
   myPermissions: string[];
   activeTab?: PortalTab;
@@ -232,6 +236,9 @@ export function PortalView({
   tutorInvites,
   adminInvites,
   publicTutors,
+  schools = [],
+  onAddSchool,
+  onOpenSchool,
   myAssignedSubjects,
   myPermissions,
   activeTab: controlledTab,
@@ -3787,6 +3794,9 @@ export function PortalView({
                 isStaff={isStaff}
                 isAdmin={isAdmin}
                 currentUserId={profile.uid}
+                schools={schools}
+                onAddSchool={onAddSchool}
+                onOpenSchool={onOpenSchool}
                 onOpenReport={(student, rankInfo, filteredGrades) => {
                   setReportRankInfo(rankInfo);
                   setReportGradesOverride(filteredGrades);

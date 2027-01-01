@@ -439,6 +439,56 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isSchoolOwner(schoolId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/schools/$(schoolId))
+        && (
+          (isVerified() && get(/databases/$(database)/documents/schools/$(schoolId)).data.adminEmail.lower() == request.auth.token.email.lower()) ||
+          ('linkedUid' in get(/databases/$(database)/documents/schools/$(schoolId)).data && get(/databases/$(database)/documents/schools/$(schoolId)).data.linkedUid == request.auth.uid)
+        );
+    }
+
+    function isValidSchool(data) {
+      return data.keys().hasAll(['name', 'location', 'phone', 'motto', 'headTeacher', 'adminEmail', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'location', 'phone', 'motto', 'headTeacher', 'adminEmail', 'linkedUid', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.name, 2, 120)
+        && isStrMax(data.location, 120)
+        && isStrMax(data.phone, 40)
+        && isStrMax(data.motto, 140)
+        && isNonEmptyStr(data.headTeacher, 2, 100)
+        && isValidEmail(data.adminEmail)
+        && (!('linkedUid' in data) || isStrMax(data.linkedUid, 128))
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolLearner(data) {
+      return data.keys().hasAll(['fullName', 'gradeLevel', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fullName', 'gradeLevel', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.fullName, 2, 100)
+        && isNonEmptyStr(data.gradeLevel, 1, 40)
+        && isStrMax(data.notes, 500)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolResult(data) {
+      return data.keys().hasAll(['learnerId', 'learnerName', 'subject', 'title', 'score', 'maxScore', 'gradeLabel', 'feedback', 'authorUid', 'createdAt'])
+        && data.keys().hasOnly(['learnerId', 'learnerName', 'subject', 'title', 'score', 'maxScore', 'gradeLabel', 'feedback', 'authorUid', 'createdAt'])
+        && isValidId(data.learnerId)
+        && isNonEmptyStr(data.learnerName, 1, 100)
+        && isNonEmptyStr(data.subject, 1, 120)
+        && isNonEmptyStr(data.title, 2, 120)
+        && data.score is number && data.score >= 0 && data.score <= 1000
+        && data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 1000 && data.score <= data.maxScore
+        && isNonEmptyStr(data.gradeLabel, 1, 30)
+        && isStrMax(data.feedback, 600)
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp;
+    }
+
     // Users collection (PII isolated to owner or admin)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
@@ -737,6 +787,68 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'message', 'preferredMode', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // Partner schools (Report Cards Only mode — isolated per school)
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && (isAdmin() || isSchoolOwner(schoolId));
+      allow list: if isAdmin() || (
+        isSignedIn() && (
+          (isVerified() && existing().adminEmail.lower() == request.auth.token.email.lower()) ||
+          ('linkedUid' in existing() && existing().linkedUid == request.auth.uid)
+        )
+      );
+      allow create: if isAdmin() && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(schoolId)
+        && isValidSchool(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'phone', 'motto', 'headTeacher', 'adminEmail', 'linkedUid', 'updatedAt'])) ||
+          (isSchoolOwner(schoolId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'phone', 'motto', 'headTeacher', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(schoolId);
+
+      match /learners/{learnerId} {
+        allow get: if isValidId(schoolId) && isValidId(learnerId) && (isAdmin() || isSchoolOwner(schoolId));
+        allow list: if isValidId(schoolId) && (isAdmin() || isSchoolOwner(schoolId));
+        allow create: if isValidId(schoolId) && isValidId(learnerId)
+          && (isAdmin() || isSchoolOwner(schoolId))
+          && isValidSchoolLearner(incoming())
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(schoolId) && isValidId(learnerId)
+          && (isAdmin() || isSchoolOwner(schoolId))
+          && isValidSchoolLearner(incoming())
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'gradeLevel', 'notes', 'updatedAt']);
+        allow delete: if isValidId(schoolId) && isValidId(learnerId) && (isAdmin() || isSchoolOwner(schoolId));
+      }
+
+      match /results/{resultId} {
+        allow get: if isValidId(schoolId) && isValidId(resultId) && (isAdmin() || isSchoolOwner(schoolId));
+        allow list: if isValidId(schoolId) && (isAdmin() || isSchoolOwner(schoolId));
+        allow create: if isValidId(schoolId) && isValidId(resultId)
+          && (isAdmin() || isSchoolOwner(schoolId))
+          && isValidSchoolResult(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(schoolId) && isValidId(resultId)
+          && (isAdmin() || isSchoolOwner(schoolId))
+          && isValidSchoolResult(incoming())
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'score', 'maxScore', 'gradeLabel', 'feedback']);
+        allow delete: if isValidId(schoolId) && isValidId(resultId) && (isAdmin() || isSchoolOwner(schoolId));
+      }
     }
 
     // Live classroom real-time sync (authenticated KingsBridge members)
